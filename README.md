@@ -5,7 +5,7 @@ Inglês de trabalho para desenvolvedores brasileiros: aulas curtas, treino de fr
 - **Frontend:** React 19 + Vite (`src/`). O app em si é um motor em DOM puro (`src/gym/engine.ts`) montado por `src/App.tsx`.
 - **Backend e banco:** Convex (`convex/`).
 - **Login:** código de 6 dígitos por e-mail, com Convex Auth + Resend.
-- **IA:** Google Gemini, chamado só pelo backend, com limite diário por usuário.
+- **IA:** OpenAI, com Gemini de reserva, chamados só pelo backend, com limites por usuário e para o app.
 - **Voz:** reconhecimento e síntese de voz do próprio navegador (grátis). Funciona melhor no Chrome.
 
 ## Estrutura
@@ -56,9 +56,12 @@ No painel do Convex, em **Settings → Environment Variables**, ou pelo terminal
 |---|---|
 | `AUTH_RESEND_KEY` | Chave da API do Resend (resend.com → API Keys) |
 | `AUTH_EMAIL_FROM` | Remetente, ex.: `Dev English <login@seudominio.com>` |
-| `GEMINI_API_KEY` | Chave do Google AI Studio (aistudio.google.com) |
-| `GEMINI_MODEL` | Opcional. Padrão: `gemini-flash-lite-latest` |
-| `AI_DAILY_LIMIT` | Opcional. Mensagens de IA por usuário por dia. Padrão: 40 |
+| `OPENAI_API_KEY` | Chave do provedor principal de IA |
+| `OPENAI_MODEL` | Opcional. Padrão: `gpt-4.1-mini` |
+| `GEMINI_API_KEY` | Chave do Google AI Studio para a IA de reserva |
+| `GEMINI_MODEL` | Opcional. Padrão: `gemini-3.1-flash-lite` |
+| `AI_GLOBAL_DAILY_LIMIT` | Opcional. Cota de chamadas para o app inteiro. Padrão: 450; as cotas por patente ficam em `convex/perks.ts` |
+| `DATA_KEY` | Chave existente de 32 bytes em base64 para os textos criptografados. Preserve a chave já configurada |
 | `SITE_URL` | Endereço do site publicado, ex.: `https://devenglish.vercel.app` |
 
 > **Resend:** sem domínio verificado, o Resend só envia para o e-mail da sua própria conta (remetente `onboarding@resend.dev`). Para enviar para qualquer usuário, verifique um domínio em resend.com → Domains e use-o em `AUTH_EMAIL_FROM`.
@@ -85,8 +88,38 @@ Rode `npx @convex-dev/auth --prod` e configure as variáveis acima também no de
    Assim, a cada push, o backend e o site são publicados juntos e a `VITE_CONVEX_URL` é preenchida automaticamente.
 5. Depois do primeiro deploy, coloque o endereço da Vercel em `SITE_URL` no Convex.
 
+## Jornada de inglês no trabalho
+
+- **21 missões revisadas**, organizadas em seis habilidades: daily, pedir ajuda, code review, incidentes, carreira e planejamento. O objetivo escolhido no onboarding ou no Perfil orienta as sugestões. Missões mais complexas respeitam o mundo liberado pelo nivelamento.
+- **Missão diária em três etapas:** recuperar uma frase sem consultar, aprender uma estrutura e escrever uma resposta aplicada. O andamento sincroniza entre dispositivos e a troca do dia segue Brasília.
+- **Prática sem IA:** visitantes e alunos sem cota podem comparar sua resposta com um exemplo comentado. Cada missão concluída dá 5 XP uma vez por dia e conta para a ofensiva. A autoavaliação não comprova domínio de uma habilidade.
+- **Feedback de escrita e conversação:** usa os provedores já configurados no backend. São avaliados clareza, inglês e objetivo da tarefa, com até duas sugestões de melhoria. Encerrar uma conversa com feedback requer ao menos duas respostas do aluno e usa uma mensagem da cota. Não é feita avaliação de pronúncia a partir de transcrição.
+- **Progresso por habilidade:** uma habilidade fica demonstrada após resultados de pelo menos 70/100 em duas atividades diferentes e em dias diferentes. As avaliações são gravadas exclusivamente por uma mutation interna após validar a resposta do modelo; o cliente não pode enviá-las pelo salvamento de progresso.
+- **Vila em restauração:** Biblioteca, Oficina e Praça refletem essas habilidades e dão acesso a frases, missões e conversa. O dado concede apenas bônus; não libera habilidades ou pula conteúdo.
+- **Evolução na escrita:** o Perfil compara a primeira e a última tentativa de uma missão. São guardadas só essas duas amostras, criptografadas com a mesma `DATA_KEY` usada pelos erros de revisão. Os textos não entram no cache local nem nos eventos de analytics. Conversas completas e áudios continuam sem ser armazenados.
+- **Revisão dos erros:** novas correções podem trazer uma tarefa em outro contexto. A revisão alterna essa tarefa com a frase original; erros recorrentes voltam para a fila.
+
+O bônus de avaliação é de até 20 XP por atividade por dia, além do bônus de meta quando aplicável, respeitando o teto diário já existente. Repetir uma tentativa melhora a evidência sem repetir esse bônus no mesmo dia. Falhas de provedor ou de validação do feedback devolvem a mensagem da cota.
+
+### Publicação desta atualização
+
+Publique o backend e o frontend juntos pelo fluxo Convex/Vercel descrito acima. Os novos campos do schema são opcionais e preservam os saves antigos; não há migração destrutiva. A atualização usa as chaves de IA existentes e a `DATA_KEY` do ambiente Convex. **Preserve a `DATA_KEY` já configurada**: trocar a chave impede a leitura dos textos antigos criptografados.
+
+### Testes
+
+```bash
+npm ci
+npm test
+npm run typecheck
+npx playwright install chromium
+npm run test:e2e
+npm run build
+```
+
+Os testes de navegador exercitam o motor real com um backend simulado, sem consumir cota de IA. Cobrem visitante, retomada da missão, falta de cota, revisão contextual, comparação de tentativas, recompensas, conversa e layout mobile nos temas. Para usar um Chromium já instalado, defina `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`. Chamadas reais de IA, sincronização Convex em produção e microfone em aparelhos físicos dependem do ambiente publicado.
+
 ## Custos
 
 - **Convex, Vercel e Resend:** planos gratuitos atendem bem o começo.
-- **Gemini:** o modelo Flash-Lite é o mais barato. O limite diário por usuário (`AI_DAILY_LIMIT`) segura o gasto.
+- **IA:** o consumo depende dos modelos configurados. As cotas por patente e `AI_GLOBAL_DAILY_LIMIT` controlam o número de chamadas.
 - **Voz:** sem custo, roda no navegador.

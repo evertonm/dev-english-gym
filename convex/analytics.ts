@@ -7,12 +7,14 @@ import type { Id } from "./_generated/dataModel"
 import { RANKS, rankName, utcDay } from "./perks"
 import { brasiliaDay as brDay, isWorkoutId, summarizeWorkout, WORKOUT_EVENTS, workoutEventAllowed } from "../shared/workout"
 import { GUEST_LIMIT_SEEN, GUEST_LIMIT_SIGNED_IN, guestMetricEvents, summarizeGuestLimit } from "../shared/guest-metrics"
+import { missionById } from '../shared/learning'
 
 const GLOBAL_AI_CAP = Number(process.env.AI_GLOBAL_DAILY_LIMIT ?? 450)
 
 // First-party usage metrics (no cookies, no third parties). Devices are a random id kept in the browser.
 const NAMES = new Set(["open", "lesson_done", "unit_done", "board_done", "dice", "chest", "signup", "ai_call", "ai_limit", "stt", "onboard", "placement", "ref_share", "cert_share", "tool_open", GUEST_LIMIT_SEEN, GUEST_LIMIT_SIGNED_IN, ...Object.values(WORKOUT_EVENTS)])
 const ANON_RE = /^[a-z0-9]{8,40}$/
+for (const name of ['mission_started', 'mission_completed']) NAMES.add(name)
 
 export async function logEvent(ctx: MutationCtx, name: string, userId: Id<"users"> | null, anon = "", props = "") {
   await ctx.db.insert("events", { name, anon, userId: userId ?? undefined, props: props.slice(0, 60), day: utcDay(), ts: Date.now() })
@@ -22,6 +24,7 @@ export const track = mutation({
   args: { name: v.string(), anon: v.string(), props: v.optional(v.string()) },
   handler: async (ctx, { name, anon, props }) => {
     if (!NAMES.has(name) || !ANON_RE.test(anon) || !workoutEventAllowed(name, props)) return
+    if (['mission_started', 'mission_completed'].includes(name) && !missionById(props ?? '')) return
     const userId = await getAuthUserId(ctx)
     if (name === GUEST_LIMIT_SIGNED_IN && !userId) return
     // Light abuse guard: at most 300 events per device per day.
