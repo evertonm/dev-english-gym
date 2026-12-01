@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Learning journey test harness</title></head>
+<body><div id="test-gym" class="gym"></div><script type="module">
+import '../../src/gym/gym.css'
+import { mountGym } from '../../src/gym/engine.ts'
+import { setCoachMuted } from '../../src/gym/spoken-reply.ts'
+import { creditMissionReward, missionReward, nextEvidence } from '../../shared/learning.ts'
+import { brasiliaDay } from '../../shared/workout.ts'
+const params = new URLSearchParams(location.search)
+const authenticated = params.has('auth')
+const test = window.__learningTest = { calls: 0, logins: [], reviews: [], events: [], progress: null }
+const day = brasiliaDay(Date.now())
+let progress = JSON.parse(localStorage.getItem('learning-test-progress') || 'null') || { xp: 0, streak: 0, last: '', units: {}, lessons: {}, purpose: 'team', dailyMission: { day, missionId: 'daily-login', steps: 0 } }
+localStorage.setItem('devenglish-sound', 'off')
+setCoachMuted(true)
+const evaluate = async (activity, answer) => {
+  test.calls++
+  if(params.has('delay')) await new Promise(resolve => setTimeout(resolve, 500))
+  if(params.has('limited')) return {ok:false,code:'LIMIT'}
+  const previous = progress.missionEvidence?.[activity]
+  const evidence = nextEvidence(previous,83,day,Date.now())
+  const base = missionReward(83,previous?.awardedDay,day,0,1000)
+  const credit = creditMissionReward(progress,base,day,1000)
+  const {xp} = credit
+  evidence.awardedDay = day
+  if(answer) { evidence.firstAnswer = previous?.firstAnswer || answer; evidence.lastAnswer = answer }
+  return { ok: true, text: JSON.stringify({ clarity: 3, grammar: 3, task: 4, goalMet: true, praise: 'Você explicou o impedimento e o próximo passo.', improvements: ['Combine quando vai atualizar o time.'], better: 'Yesterday I fixed the login bug. Today I’ll write tests, and I’m waiting for a review.', reviewPrompt: 'Avise que terminou uma tela e precisa de revisão.', reviewAnswer: 'I finished the screen, and I’m waiting for a review.', score: 83, ...credit, totalXp: progress.xp + xp, evidence }) }
+}
+test.gym = mountGym(document.getElementById('test-gym'), {
+  initial: () => progress,
+  save: p => { progress = structuredClone(p); test.progress = progress; localStorage.setItem('learning-test-progress', JSON.stringify(p)) },
+  isAuthed: () => authenticated,
+  practiceAccess: () => authenticated ? 'member' : 'guest',
+  login: (next, limited) => test.logins.push({next,limited}),
+  account: () => {}, accountLabel: () => authenticated ? 'TE' : 'Entrar',
+  conversationAccount: () => authenticated ? 'test-user' : null,
+  chat: async () => ({ok:true,text:JSON.stringify({ reply:'What will you do next?', pt:'O que você fará em seguida?', hint:'I will check the logs.', tip:'', better:'' })}),
+  correct: async () => ({ok:true,text:'{"better":"I will fix the bug.","tip":"Depois de will, use fix."}'}),
+  assessMission: (id, answer) => evaluate(id, answer),
+  conversationFeedback: (id) => evaluate('chat-' + id),
+  addMistake: () => {},
+  dueMistakes: () => params.has('review') ? [{id:'mistake-1',wrong:'I will fixed the bug.',better:'I will fix the bug.',tip:'Use a forma base depois de will.',reps:1,practicePrompt:'Diga que vai revisar os testes amanhã.',practiceAnswer:'I will review the tests tomorrow.'}] : [],
+  reviewMistake: (id,ok) => test.reviews.push({id,ok}),
+  quota: () => authenticated ? {used:0,limit:40,rank:'Estagiário',next:null} : null,
+  transcribe: async () => ({ok:false,code:'ERROR'}),
+  track: (name,props) => test.events.push({name,props}),
+})
+</script></body></html>

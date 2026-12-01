@@ -3,12 +3,12 @@ export const GUEST_PRACTICE_KEY = 'devenglish-guest-practice-v1'
 
 const games = ['daily', 'emoji', 'termo', 'xword'] as const
 type Game = (typeof games)[number]
-export type PracticeTarget = `game:${Game}` | `${'lesson' | 'unit' | 'workout' | 'board'}:${string}`
+export type PracticeTarget = `game:${Game}` | `${'lesson' | 'unit' | 'workout' | 'board' | 'mission'}:${string}`
 export type LoginTarget = PracticeTarget | 'review-chat' | `placement:w${number}t15`
 export type LoginResume = { target: LoginTarget; limited: boolean }
 
 function isPracticeTarget(value: unknown): value is PracticeTarget {
-  return typeof value === 'string' && /^(?:(?:lesson|unit|workout):[a-z0-9_-]{1,40}|board:w\d{1,2}t\d{1,2}|game:(?:daily|emoji|termo|xword))$/.test(value)
+  return typeof value === 'string' && /^(?:(?:lesson|unit|workout|mission):[a-z0-9_-]{1,40}|board:w\d{1,2}t\d{1,2}|game:(?:daily|emoji|termo|xword))$/.test(value)
 }
 
 export function readGuestCompletions(raw: string | null): PracticeTarget[] {
@@ -44,6 +44,7 @@ export function guestActivitiesFromProgress(
     const game = games.find(name => key.startsWith(name + ':'))
     if (game) record(`game:${game}`)
     else if (workoutIds.includes(key)) record(`workout:${key}`)
+    else if (/^mission:[a-z0-9_-]{1,40}$/.test(key)) record(key as PracticeTarget)
     else if (quizKeys.includes(key)) record(`board:${key}`)
   }
   return done

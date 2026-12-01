@@ -19,6 +19,7 @@ import { Onboarding } from './features/Onboarding'
 import { Icon } from './features/Icon'
 import type { OnboardChoice } from './features/Onboarding'
 import { APP_ADMIN, APP_HOME, APP_PANELS, APP_TABS, normalizedPath } from '../shared/routes'
+import { cacheableEvidence, mergeDailyMission, mergeDailyXp, mergePurpose, purposeOf } from '../shared/learning'
 
 // Full-screen panels opened from the engine; each has its own URL.
 const panelFromPath = (): string | null => {
@@ -127,7 +128,9 @@ function readLocal(): Partial<GymProgress> | null {
 
 function writeLocal(p: GymProgress) {
   try {
-    localStorage.setItem(LOCAL_KEY, JSON.stringify(p))
+    // Writing samples are decrypted only for the authenticated view, never cached on the device.
+    const missionEvidence = cacheableEvidence(p.missionEvidence)
+    localStorage.setItem(LOCAL_KEY, JSON.stringify({ ...p, missionEvidence }))
   } catch {
     /* storage unavailable */
   }
@@ -161,7 +164,6 @@ function mergeProgress(a: Partial<GymProgress> | null, b: Partial<GymProgress> |
   const xDate = Date.parse(x.last) || 0
   const yDate = Date.parse(y.last) || 0
   const newer = xDate >= yDate ? x : y
-  const sameDay = x.dayKey && x.dayKey === y.dayKey
   return {
     xp: Math.max(x.xp, y.xp),
     streak: newer.streak,
@@ -169,16 +171,18 @@ function mergeProgress(a: Partial<GymProgress> | null, b: Partial<GymProgress> |
     units: stars(x.units, y.units),
     lessons: stars(x.lessons, y.lessons),
     goal: newer.goal ?? x.goal ?? y.goal ?? 50,
-    dayKey: newer.dayKey ?? '',
-    dayXp: sameDay ? max(x.dayXp, y.dayXp) : (newer.dayXp ?? 0),
     freezes: newer.freezes ?? 0,
     days: union(x.days, y.days).slice(-60),
     badges: union(x.badges, y.badges),
     lvl: max(x.lvl, y.lvl),
     chats: max(x.chats, y.chats),
     reviews: max(x.reviews, y.reviews),
-    goals: max(x.goals, y.goals),
     board: stars(x.board ?? {}, y.board ?? {}),
+    ...mergePurpose(x,y),
+    ...mergeDailyXp(x,y),
+    dailyMission: mergeDailyMission(x.dailyMission, y.dailyMission),
+    // Evaluations come from server actions; clients never submit them to progress.save.
+    missionEvidence: b ? y.missionEvidence ?? {} : x.missionEvidence ?? {},
     // The account's roll wins: a guest roll only counts if the account hasn't rolled that day.
     diceDay: padDay(y.diceDay) >= padDay(x.diceDay) ? (y.diceDay ?? '') : (x.diceDay ?? ''),
     diceVal: padDay(y.diceDay) >= padDay(x.diceDay) ? (y.diceVal ?? 0) : (x.diceVal ?? 0),
@@ -223,6 +227,8 @@ export default function App() {
   const saveProgress = useMutation(api.progress.save)
   const chat = useAction(api.ai.chat)
   const correct = useAction(api.ai.correct)
+  const assessMission = useAction(api.ai.assessMission)
+  const conversationFeedback = useAction(api.ai.conversationFeedback)
   const transcribe = useAction(api.ai.transcribe)
   const dueQuery = useQuery(api.mistakes.due, isAuthenticated ? {} : 'skip')
   const quotaQuery = useQuery(api.ai.quota, isAuthenticated ? {} : 'skip')
@@ -314,7 +320,7 @@ export default function App() {
     lsSet(ONBOARD_KEY, c.purpose || '1')
     setOnboard(false)
     void track({ name: 'onboard', anon: anonId(), props: (c.purpose || 'none') + ':' + c.goal }).catch(() => undefined)
-    gymRef.current?.patch({ goal: c.goal })
+    gymRef.current?.patch({ goal: c.goal, purpose: purposeOf(c.purpose), purposeUpdatedAt: Date.now() })
     if (c.placement) gymRef.current?.startPlacement()
   }
   // The admin URL opens the metrics panel for administrators.
@@ -333,8 +339,8 @@ export default function App() {
   const conversationAccount = me && me.ok && progress?.ok ? me.userId : null
 
   // The engine is mounted once; it reads the latest values through this ref.
-  const live = useRef({ vapid, pushSubscribe, pushUnsubscribe, pushState, isAuthenticated, isLoading, saveProgress, chat, correct, transcribe, tts, due, addMistake, reviewMistake, quota, initials, track, conversationAccount })
-  live.current = { vapid, pushSubscribe, pushUnsubscribe, pushState, isAuthenticated, isLoading, saveProgress, chat, correct, transcribe, tts, due, addMistake, reviewMistake, quota, initials, track, conversationAccount }
+  const live = useRef({ vapid, pushSubscribe, pushUnsubscribe, pushState, isAuthenticated, isLoading, saveProgress, chat, correct, assessMission, conversationFeedback, transcribe, tts, due, addMistake, reviewMistake, quota, initials, track, conversationAccount })
+  live.current = { vapid, pushSubscribe, pushUnsubscribe, pushState, isAuthenticated, isLoading, saveProgress, chat, correct, assessMission, conversationFeedback, transcribe, tts, due, addMistake, reviewMistake, quota, initials, track, conversationAccount }
 
   useEffect(() => {
     const host = hostRef.current
@@ -346,7 +352,8 @@ export default function App() {
         writeLocal(p)
         if (pushInfo.current.status === 'on') void reportState(p.last || '', p.streak || 0, live.current.pushState)
         if (live.current.isAuthenticated) {
-          void live.current.saveProgress(p).catch(() => undefined)
+          const { missionEvidence: _serverOnly, ...clientProgress } = p
+          void live.current.saveProgress(clientProgress).catch(() => undefined)
         }
       },
       // While the session is restoring, show the signed-in look if this device was signed in.
@@ -378,6 +385,8 @@ export default function App() {
       chat: (scenario, history, level) => live.current.chat({ scenario, history, level }),
       conversationAccount: () => live.current.conversationAccount,
       correct: (lessonId, text) => live.current.correct({ lessonId, text }),
+      assessMission: (missionId, text, level) => live.current.assessMission({ missionId, text, level }),
+      conversationFeedback: (scenario, history, level) => live.current.conversationFeedback({ scenario, history, level }),
       transcribe: (audio, mime) => live.current.transcribe({ audio, mime }),
       tts: (text, lang) => live.current.tts({ text, lang }),
       push: () => pushInfo.current,
@@ -397,9 +406,9 @@ export default function App() {
         pushInfo.current = { ...pushInfo.current, status }
         return pushInfo.current
       },
-      addMistake: (wrong, better, tip) => {
+      addMistake: (wrong, better, tip, practicePrompt, practiceAnswer) => {
         if (!live.current.isAuthenticated) return
-        void live.current.addMistake({ wrong, better, tip }).catch(() => undefined)
+        void live.current.addMistake({ wrong, better, tip, practicePrompt, practiceAnswer }).catch(() => undefined)
       },
       dueMistakes: () => {
         const now = Date.now()
@@ -494,7 +503,8 @@ export default function App() {
     lastServer.current = JSON.stringify(progress.progress)
     writeLocal(merged)
     gymRef.current?.setState(merged)
-    void saveProgress(merged).catch(() => undefined)
+    const { missionEvidence: _serverOnly, ...clientProgress } = merged
+    void saveProgress(clientProgress).catch(() => undefined)
   }, [isAuthenticated, progress, me, saveProgress])
 
   // Resume only after Convex confirms authentication and the guest progress has merged.

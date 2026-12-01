@@ -1,4 +1,4 @@
-import { query, mutation } from "./_generated/server"
+import { query, mutation, internalMutation } from "./_generated/server"
 import { v } from "convex/values"
 import { getAuthUserId } from "@convex-dev/auth/server"
 import { logEvent } from "./analytics"
@@ -6,6 +6,9 @@ import { addWeeklyXp } from "./social"
 import { MAX_XP_FIRST_SAVE, MAX_XP_GAIN_PER_DAY, utcDay } from "./perks"
 import { isWorkoutId } from "../shared/workout"
 import { BOSS_TOPIC_KEY } from "../shared/boss-topics"
+import { activitySkill, cleanDailyMission, creditMissionReward, mergeDailyMission, mergeDailyXp, mergePurpose, missionById, missionReward, nextEvidence, purposeOf } from "../shared/learning"
+import { brasiliaDay } from "../shared/workout"
+import { decrypt, encrypt } from './crypto'
 
 const ID_RE = /^[a-z0-9_-]{1,40}$/
 const DAY_RE = /^\d{4}-\d{1,2}-\d{1,2}$/
@@ -26,6 +29,7 @@ function cleanBoard(b: Record<string, number> | undefined): Record<string, numbe
     if (!(n > 0)) continue
     if (BOARD_RE.test(k) || BOSS_TOPIC_KEY.test(k)) out[k] = 1
     else if (isWorkoutId(k) && Number.isInteger(n) && n >= 20000101 && n <= 99991231) out[k] = n
+    else if (k.startsWith('mission:') && missionById(k.slice(8)) && Number.isInteger(n) && n >= 20000101 && n <= 99991231) out[k] = n
     else if (recentGame(k)) out[k] = n >= 2 ? 2 : 1
   }
   return out
@@ -88,6 +92,12 @@ export const get = query({
             goal: p.goal, dayXp: p.dayXp, dayKey: p.dayKey, freezes: p.freezes, days: p.days,
             badges: p.badges, lvl: p.lvl, chats: p.chats, reviews: p.reviews, goals: p.goals,
             board: p.board, diceDay: p.diceDay, diceVal: p.diceVal, termo: p.termo,
+            purpose: p.purpose, purposeUpdatedAt: p.purposeUpdatedAt, dailyMission: p.dailyMission,
+            missionEvidence: p.missionEvidence ? Object.fromEntries(await Promise.all(Object.entries(p.missionEvidence).map(async ([key, evidence]) => [key, {
+              ...evidence,
+              ...(evidence.firstAnswer ? { firstAnswer: await decrypt(evidence.firstAnswer) } : {}),
+              ...(evidence.lastAnswer ? { lastAnswer: await decrypt(evidence.lastAnswer) } : {}),
+            }]))) : {},
           }
         : null,
     }
@@ -115,6 +125,9 @@ export const save = mutation({
     diceDay: v.optional(v.string()),
     diceVal: v.optional(v.number()),
     termo: v.optional(v.object({ day: v.string(), guesses: v.array(v.string()) })),
+    purpose: v.optional(v.string()),
+    purposeUpdatedAt: v.optional(v.number()),
+    dailyMission: v.optional(v.object({ day: v.string(), missionId: v.string(), steps: v.number() })),
   },
   handler: async (ctx, args) => {
     const userId = await getAuthUserId(ctx)
@@ -139,6 +152,9 @@ export const save = mutation({
       diceDay: (args.diceDay ?? "").slice(0, 12),
       diceVal: clampInt(args.diceVal, 6),
       termo: cleanTermo(args.termo),
+      purpose: purposeOf(args.purpose),
+      purposeUpdatedAt: Number.isFinite(args.purposeUpdatedAt) ? Math.max(0, Math.min(Date.now(), args.purposeUpdatedAt!)) : 0,
+      dailyMission: cleanDailyMission(args.dailyMission),
     }
     const existing = await ctx.db
       .query("progress")
@@ -152,7 +168,8 @@ export const save = mutation({
       const xp = Math.max(existing.xp, Math.min(data.xp, existing.xp + room))
       const board = unionBoard(existing.board, data.board)
       const termo = pickTermo(existing.termo, data.termo)
-      await ctx.db.patch(existing._id, { ...data, board, termo, xp, srvDay: day, srvGain: gainedToday + (xp - existing.xp) })
+      const dailyMission = mergeDailyMission(existing.dailyMission, data.dailyMission)
+      await ctx.db.patch(existing._id, { ...data, ...mergePurpose(existing, data), ...mergeDailyXp(existing, data), board, termo, dailyMission, xp, srvDay: day, srvGain: gainedToday + (xp - existing.xp) })
       await addWeeklyXp(ctx, userId, xp - existing.xp)
       return { ok: true as const, xp }
     }
@@ -161,5 +178,45 @@ export const save = mutation({
     await addWeeklyXp(ctx, userId, xp)
     await logEvent(ctx, "signup", userId)
     return { ok: true as const, xp }
+  },
+})
+
+// Authentication and the rubric are checked by the AI action before this internal-only write.
+export const recordMission = internalMutation({
+  args: { userId: v.id('users'), activity: v.string(), score: v.number(), answer: v.optional(v.string()) },
+  handler: async (ctx, { userId, activity, score, answer }) => {
+    if (!activitySkill(activity) || !Number.isInteger(score) || score < 0 || score > 100) throw new Error('Invalid mission result')
+    const now = Date.now(), day = brasiliaDay(now)
+    let p = await ctx.db.query('progress').withIndex('by_user', q => q.eq('userId', userId)).unique()
+    if (!p) {
+      const id = await ctx.db.insert('progress', { userId, xp: 0, streak: 0, last: '', units: {}, lessons: {} })
+      p = (await ctx.db.get(id))!
+    }
+    const previous = p.missionEvidence?.[activity]
+    const result = nextEvidence(previous, score, day, now)
+    // Two writing samples per task, not a transcript or a growing answer history.
+    // As with saved mistakes, text is encrypted before entering the database.
+    if (answer?.trim()) {
+      result.firstAnswer = previous?.firstAnswer || await encrypt(answer.trim().slice(0, 1200))
+      result.lastAnswer = await encrypt(answer.trim().slice(0, 1200))
+    }
+    // Retrying the same task on the same day improves evidence but cannot farm rewards.
+    const serverDay = utcDay(), gainToday = p.srvDay === serverDay ? p.srvGain ?? 0 : 0
+    const base = missionReward(score, previous?.awardedDay, day, gainToday, MAX_XP_GAIN_PER_DAY)
+    const credit = creditMissionReward(p, base, day, Math.max(0, MAX_XP_GAIN_PER_DAY - gainToday))
+    const { xp } = credit
+    if (score >= 70) result.awardedDay = day
+    await ctx.db.patch(p._id, {
+      missionEvidence: { ...(p.missionEvidence ?? {}), [activity]: result },
+      xp: p.xp + xp, srvDay: serverDay, srvGain: gainToday + xp,
+      dayKey: credit.dayKey, dayXp: credit.dayXp, goals: credit.goals,
+    })
+    if (xp) await addWeeklyXp(ctx, userId, xp)
+    await logEvent(ctx, 'mission_assessed', userId, '', activity)
+    return { ...credit, totalXp: p.xp + xp, evidence: {
+      ...result,
+      ...(result.firstAnswer ? { firstAnswer: await decrypt(result.firstAnswer) } : {}),
+      ...(result.lastAnswer ? { lastAnswer: await decrypt(result.lastAnswer) } : {}),
+    } }
   },
 })

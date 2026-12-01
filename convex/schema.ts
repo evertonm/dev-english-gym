@@ -40,6 +40,15 @@ export default defineSchema({
     srvGain: v.optional(v.number()),
     // Today's Termo guesses, so the game continues (and stays locked) on any device.
     termo: v.optional(v.object({ day: v.string(), guesses: v.array(v.string()) })),
+    purpose: v.optional(v.string()),
+    purposeUpdatedAt: v.optional(v.number()),
+    dailyMission: v.optional(v.object({ day: v.string(), missionId: v.string(), steps: v.number() })),
+    // Only AI actions write this evidence, never the client's progress-save mutation.
+    missionEvidence: v.optional(v.record(v.string(), v.object({
+      best: v.number(), last: v.number(), attempts: v.number(), updatedAt: v.number(),
+      days: v.array(v.string()), awardedDay: v.optional(v.string()),
+      firstAnswer: v.optional(v.string()), lastAnswer: v.optional(v.string()),
+    }))),
   }).index("by_user", ["userId"]),
   mistakes: defineTable({
     userId: v.id("users"),
@@ -51,6 +60,8 @@ export default defineSchema({
     reps: v.number(),
     // wrong/better/tip are stored encrypted (convex/crypto.ts); bh = HMAC of `better` for de-duplication.
     bh: v.optional(v.string()),
+    practicePrompt: v.optional(v.string()),
+    practiceAnswer: v.optional(v.string()),
   })
     .index("by_user_due", ["userId", "due"])
     .index("by_user_bh", ["userId", "bh"]),

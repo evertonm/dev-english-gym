@@ -26,6 +26,9 @@ export const due = query({
           better: await decrypt(m.better),
           tip: await decrypt(m.tip),
           due: m.due,
+          reps: m.reps,
+          practicePrompt: m.practicePrompt ? await decrypt(m.practicePrompt) : '',
+          practiceAnswer: m.practiceAnswer ? await decrypt(m.practiceAnswer) : '',
         })),
       ),
     }
@@ -33,7 +36,7 @@ export const due = query({
 })
 
 export const add = mutation({
-  args: { wrong: v.string(), better: v.string(), tip: v.string() },
+  args: { wrong: v.string(), better: v.string(), tip: v.string(), practicePrompt: v.optional(v.string()), practiceAnswer: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const userId = await getAuthUserId(ctx)
     if (!userId) return { ok: false as const, code: "UNAUTHENTICATED" as const }
@@ -46,7 +49,17 @@ export const add = mutation({
       .query("mistakes")
       .withIndex("by_user_bh", (q) => q.eq("userId", userId).eq("bh", bh))
       .first()
-    if (existing) return { ok: true as const }
+    if (existing) {
+      // A recurring difficulty returns to practice; it is not silently ignored as a duplicate.
+      await ctx.db.patch(existing._id, {
+        due: Date.now(), interval: 0, reps: 0,
+        ...(args.practicePrompt?.trim() && args.practiceAnswer?.trim() ? {
+          practicePrompt: await encrypt(args.practicePrompt.trim().slice(0, 600)),
+          practiceAnswer: await encrypt(args.practiceAnswer.trim().slice(0, 600)),
+        } : {}),
+      })
+      return { ok: true as const }
+    }
     const count = (
       await ctx.db
         .query("mistakes")
@@ -64,6 +77,10 @@ export const add = mutation({
       due: Date.now(),
       interval: 0,
       reps: 0,
+      ...(args.practicePrompt?.trim() && args.practiceAnswer?.trim() ? {
+        practicePrompt: await encrypt(args.practicePrompt.trim().slice(0, 600)),
+        practiceAnswer: await encrypt(args.practiceAnswer.trim().slice(0, 600)),
+      } : {}),
     })
     return { ok: true as const }
   },
@@ -76,6 +93,7 @@ export const review = mutation({
     if (!userId) return { ok: false as const, code: "UNAUTHENTICATED" as const }
     const m = await ctx.db.get(id)
     if (!m || m.userId !== userId) return { ok: false as const, code: "NOT_FOUND" as const }
+    if (m.due > Date.now()) return { ok: false as const, code: 'NOT_DUE' as const }
     if (ok && m.reps >= 5) {
       // Learned: right 6 times in a row, spaced out over weeks.
       await ctx.db.delete(id)
