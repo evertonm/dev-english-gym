@@ -35,14 +35,16 @@ export async function copyText(text: string): Promise<boolean> {
 // Full-screen view with a close button; Esc closes it and focus starts inside.
 export function FullPanel({ title, onClose, children, footer }: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null)
+  const close = useRef(onClose)
+  close.current = onClose
   useEffect(() => {
     ref.current?.querySelector<HTMLElement>('.fx-x')?.focus({ preventScroll: true })
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
+      if (e.key === 'Escape') close.current()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
+  }, [])
   return (
     <div className="fx" role="dialog" aria-modal="true" aria-label={title} ref={ref}>
       <div className="fx-top">

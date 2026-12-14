@@ -1,0 +1,80 @@
+import { test, expect } from '@playwright/test'
+
+const context = 'O deploy de amanhã atrasou porque os testes falharam no CI.'
+const objective = 'Explicar o impedimento e pedir ajuda para conferir os logs.'
+async function prepare(page, query = '') {
+  await page.goto('/tests/fixtures/rehearsal.html' + query)
+  await page.getByLabel('Qual é a situação?').fill(context)
+  await page.getByLabel('O que você quer conseguir comunicar?').fill(objective)
+  await page.getByRole('button', { name: 'Preparar meu ensaio', exact: true }).click()
+}
+async function typeReply(page, answer) {
+  const prefer = page.getByRole('button', { name: 'Prefiro digitar', exact: true })
+  if (await prefer.isVisible()) await prefer.click()
+  await page.getByLabel('Sua resposta em inglês', { exact: true }).fill(answer)
+  await page.getByRole('button', { name: 'Enviar resposta', exact: true }).click()
+}
+
+test('a personalized rehearsal carries its context, helps without sending and saves only the chosen review excerpt', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const errors = []
+  page.on('pageerror', error => errors.push(error.message))
+  await prepare(page)
+  await expect(page.getByText('The tests failed in CI.', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Iniciar ensaio', exact: true }).click()
+  await expect(page.getByText('What is blocking the release?', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Como digo isso?', exact: true }).click()
+  await page.getByLabel('O que você quer dizer?', { exact: true }).fill('Quero pedir ajuda para conferir os logs.')
+  await page.getByRole('button', { name: 'Me ajudar a formular', exact: true }).click()
+  await expect(page.getByText('Could you help me check the logs?', { exact: true })).toBeVisible()
+  expect(await page.evaluate(() => window.__rehearsalTest.turns.length)).toBe(0)
+  await page.getByRole('button', { name: 'Usar no rascunho', exact: true }).click()
+  expect(await page.evaluate(() => window.__rehearsalTest.turns.length)).toBe(0)
+  await page.getByRole('button', { name: 'Enviar resposta', exact: true }).click()
+  await expect(page.getByText('What will you check next?', { exact: true })).toBeVisible()
+  await typeReply(page, 'I will fixed the bug.')
+  await expect(page.getByText('2 respostas suas', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Concluir ensaio e receber feedback', exact: true }).click()
+  await expect(page.getByText('Você comunicou o impedimento e pediu ajuda.', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Guardar frase para treinar amanhã', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Frase guardada para revisão', exact: true })).toBeDisabled()
+  const calls = await page.evaluate(() => window.__rehearsalTest)
+  expect(calls.prepare[0].context).toBe(context)
+  expect(calls.turns[0].rehearsal.objective).toBe(objective)
+  expect(calls.help[0].rehearsal.context).toBe(context)
+  expect(calls.feedback[0].history.filter(m => m.role === 'user')).toHaveLength(2)
+  expect(Object.keys(calls.saved[0]).sort()).toEqual(['better', 'practiceAnswer', 'practicePrompt', 'tip', 'wrong'])
+  expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain(context)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  expect(errors).toEqual([])
+})
+
+test('quota and provider errors preserve the situation and unsent answer; failed saves can be retried', async ({ page }) => {
+  await prepare(page, '?limited=1')
+  await expect(page.getByRole('alert')).toContainText('mensagens com a IA de hoje')
+  await expect(page.getByLabel('Qual é a situação?')).toHaveValue(context)
+  await prepare(page, '?turn-error=1&save-error=1')
+  await page.getByRole('button', { name: 'Iniciar ensaio', exact: true }).click()
+  await typeReply(page, 'I will fixed the bug.')
+  await expect(page.getByRole('alert')).toBeVisible()
+  await expect(page.getByLabel('Sua resposta em inglês', { exact: true })).toHaveValue('I will fixed the bug.')
+  expect(await page.evaluate(() => window.__rehearsalTest.feedback.length)).toBe(0)
+  await page.evaluate(() => { window.__rehearsalTest.failTurn = false })
+  await page.getByRole('button', { name: 'Enviar resposta', exact: true }).click()
+  await expect(page.getByText('1 respostas suas', { exact: true })).toBeVisible()
+  await typeReply(page, 'I will check the CI logs and post an update.')
+  await expect(page.getByText('2 respostas suas', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Concluir ensaio e receber feedback', exact: true }).click()
+  await page.getByRole('button', { name: 'Guardar frase para treinar amanhã', exact: true }).click()
+  await expect(page.getByRole('alert')).toContainText('Não consegui guardar')
+  await page.evaluate(() => { window.__rehearsalTest.failSave = false })
+  await page.getByRole('button', { name: 'Guardar frase para treinar amanhã', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Frase guardada para revisão', exact: true })).toBeDisabled()
+})
+
+test('visitors see an account invitation and cannot make AI calls', async ({ page }) => {
+  await page.goto('/tests/fixtures/rehearsal.html?guest=1')
+  await page.getByRole('button', { name: 'Entrar grátis', exact: true }).click()
+  expect(await page.evaluate(() => window.__rehearsalTest.logins)).toBe(1)
+  expect(await page.evaluate(() => window.__rehearsalTest.prepare.length)).toBe(0)
+})

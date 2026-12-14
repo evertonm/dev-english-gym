@@ -2,6 +2,7 @@ import { query, mutation } from "./_generated/server"
 import { v } from "convex/values"
 import { getAuthUserId } from "@convex-dev/auth/server"
 import { decrypt, encrypt, lookupHash } from "./crypto"
+import { reviewTomorrow } from "../shared/rehearsal"
 
 const DAY = 24 * 60 * 60 * 1000
 const MAX_PER_USER = 500
@@ -106,5 +107,30 @@ export const review = mutation({
       due: Date.now() + interval * DAY,
     })
     return { ok: true as const }
+  },
+})
+
+// Explicitly saved conversation excerpts join the existing encrypted review queue.
+// Saving a useful phrase does not retain the conversation or any recorded audio.
+export const savePhrase = mutation({
+  args: { wrong: v.string(), better: v.string(), tip: v.string(), practicePrompt: v.string(), practiceAnswer: v.string() },
+  handler: async (ctx, args) => {
+    const userId = await getAuthUserId(ctx)
+    if (!userId) return { ok: false as const, code: 'UNAUTHENTICATED' as const }
+    const wrong = args.wrong.trim(), better = args.better.trim()
+    const prompt = args.practicePrompt.trim(), answer = args.practiceAnswer.trim()
+    if (!wrong || !better || !prompt || !answer || [wrong, better, prompt, answer].some(s => s.length > 600) || args.tip.length > 400) return { ok: false as const, code: 'BAD_INPUT' as const }
+    const bh = await lookupHash(better)
+    const existing = await ctx.db.query('mistakes').withIndex('by_user_bh', q => q.eq('userId', userId).eq('bh', bh)).first()
+    const now = Date.now()
+    const due = existing && existing.due > now ? Math.min(existing.due, reviewTomorrow(now)) : reviewTomorrow(now)
+    const fields = { wrong: await encrypt(wrong), better: await encrypt(better), tip: await encrypt(args.tip.trim().slice(0, 300)), practicePrompt: await encrypt(prompt), practiceAnswer: await encrypt(answer), due, interval: 1, reps: 0 }
+    if (existing) await ctx.db.patch(existing._id, fields)
+    else {
+      const rows = await ctx.db.query('mistakes').withIndex('by_user_due', q => q.eq('userId', userId)).take(MAX_PER_USER)
+      if (rows.length >= MAX_PER_USER) return { ok: false as const, code: 'LIMIT' as const }
+      await ctx.db.insert('mistakes', { userId, bh, ...fields })
+    }
+    return { ok: true as const, due }
   },
 })

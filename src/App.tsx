@@ -14,6 +14,8 @@ import type { LoginResume } from '@/gym/guest-practice'
 import { GUEST_LIMIT_SEEN, GUEST_LIMIT_SIGNED_IN } from '../shared/guest-metrics'
 import { InterviewPanel } from './features/Interview'
 import { ToolsPanel } from './features/Tools'
+import { RehearsalPanel } from './features/Rehearsal'
+import { PlansPanel } from './features/Plans'
 import { CertsPanel, InvitePanel, LeaguePanel, ReportPanel } from './features/Social'
 import { Onboarding } from './features/Onboarding'
 import { Icon } from './features/Icon'
@@ -229,6 +231,8 @@ export default function App() {
   const correct = useAction(api.ai.correct)
   const assessMission = useAction(api.ai.assessMission)
   const conversationFeedback = useAction(api.ai.conversationFeedback)
+  const formulate = useAction(api.ai.formulate)
+  const savePhrase = useMutation(api.mistakes.savePhrase)
   const transcribe = useAction(api.ai.transcribe)
   const dueQuery = useQuery(api.mistakes.due, isAuthenticated ? {} : 'skip')
   const quotaQuery = useQuery(api.ai.quota, isAuthenticated ? {} : 'skip')
@@ -339,8 +343,8 @@ export default function App() {
   const conversationAccount = me && me.ok && progress?.ok ? me.userId : null
 
   // The engine is mounted once; it reads the latest values through this ref.
-  const live = useRef({ vapid, pushSubscribe, pushUnsubscribe, pushState, isAuthenticated, isLoading, saveProgress, chat, correct, assessMission, conversationFeedback, transcribe, tts, due, addMistake, reviewMistake, quota, initials, track, conversationAccount })
-  live.current = { vapid, pushSubscribe, pushUnsubscribe, pushState, isAuthenticated, isLoading, saveProgress, chat, correct, assessMission, conversationFeedback, transcribe, tts, due, addMistake, reviewMistake, quota, initials, track, conversationAccount }
+  const live = useRef({ vapid, pushSubscribe, pushUnsubscribe, pushState, isAuthenticated, isLoading, saveProgress, chat, correct, assessMission, conversationFeedback, formulate, savePhrase, transcribe, tts, due, addMistake, reviewMistake, quota, initials, track, conversationAccount })
+  live.current = { vapid, pushSubscribe, pushUnsubscribe, pushState, isAuthenticated, isLoading, saveProgress, chat, correct, assessMission, conversationFeedback, formulate, savePhrase, transcribe, tts, due, addMistake, reviewMistake, quota, initials, track, conversationAccount }
 
   useEffect(() => {
     const host = hostRef.current
@@ -387,6 +391,8 @@ export default function App() {
       correct: (lessonId, text) => live.current.correct({ lessonId, text }),
       assessMission: (missionId, text, level) => live.current.assessMission({ missionId, text, level }),
       conversationFeedback: (scenario, history, level) => live.current.conversationFeedback({ scenario, history, level }),
+      formulate: (scenario, history, intention, level) => live.current.formulate({ scenario, history, intention, level }),
+      savePhrase: (phrase) => live.current.savePhrase(phrase),
       transcribe: (audio, mime) => live.current.transcribe({ audio, mime }),
       tts: (text, lang) => live.current.tts({ text, lang }),
       push: () => pushInfo.current,
@@ -552,6 +558,8 @@ export default function App() {
       }} />}
       {panel === 'interview' && <InterviewPanel authed={authed} onClose={closePanel} onLogin={toLogin} />}
       {panel === 'tools' && <ToolsPanel authed={authed} onClose={closePanel} onLogin={toLogin} />}
+      {panel === 'rehearsal' && <RehearsalPanel key={conversationAccount ?? 'guest'} authed={authed} onClose={closePanel} onLogin={toLogin} />}
+      {panel === 'plans' && <PlansPanel key={conversationAccount ?? 'guest'} authed={authed} onClose={closePanel} onLogin={toLogin} />}
       {panel === 'league' && <LeaguePanel authed={authed} onClose={closePanel} onLogin={toLogin} />}
       {panel === 'report' && <ReportPanel authed={authed} streak={gs?.streak ?? 0} onClose={closePanel} onLogin={toLogin} />}
       {panel === 'invite' && <InvitePanel authed={authed} onClose={closePanel} onLogin={toLogin} onTrack={panelTrack('ref_share')} />}

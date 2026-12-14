@@ -37,6 +37,13 @@ export function aiLimitFor(xp: number): number {
   return limit
 }
 
+// Entitlements are server-owned. XP rewards remain available on the free plan.
+export function aiAccess(xp: number, premiumUntil = 0, premiumLimit = 100, now = Date.now()) {
+  const premium = Number.isFinite(premiumUntil) && premiumUntil > now
+  const configured = Number.isInteger(premiumLimit) && premiumLimit >= 10 && premiumLimit <= 1000 ? premiumLimit : 100
+  return { plan: premium ? 'premium' as const : 'free' as const, limit: premium ? Math.max(aiLimitFor(xp), configured) : aiLimitFor(xp), premiumUntil: premium ? premiumUntil : null }
+}
+
 export function nextAiTier(xp: number): { xp: number; limit: number; rank: string } | null {
   const t = AI_TIERS.find((x) => x.xp > xp)
   return t ? { ...t, rank: rankName(t.xp) } : null

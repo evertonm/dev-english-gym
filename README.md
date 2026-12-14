@@ -6,7 +6,7 @@ Inglês de trabalho para desenvolvedores brasileiros: aulas curtas, treino de fr
 - **Backend e banco:** Convex (`convex/`).
 - **Login:** código de 6 dígitos por e-mail, com Convex Auth + Resend.
 - **IA:** OpenAI, com Gemini de reserva, chamados só pelo backend, com limites por usuário e para o app.
-- **Voz:** reconhecimento e síntese de voz do próprio navegador (grátis). Funciona melhor no Chrome.
+- **Voz:** gravação no navegador, transcrição e áudio pelo backend; síntese do navegador como reserva. O uso dos provedores tem custo e limites próprios.
 
 ## Estrutura
 
@@ -118,8 +118,19 @@ npm run build
 
 Os testes de navegador exercitam o motor real com um backend simulado, sem consumir cota de IA. Cobrem visitante, retomada da missão, falta de cota, revisão contextual, comparação de tentativas, recompensas, conversa e layout mobile nos temas. Para usar um Chromium já instalado, defina `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`. Chamadas reais de IA, sincronização Convex em produção e microfone em aparelhos físicos dependem do ambiente publicado.
 
+## Ensaios personalizados e planos
+
+- **Ensaiar uma reunião:** em Conversa, abra “Ensaie sua próxima reunião” ou use `/app/ensaio`. Escolha o tipo de conversa, descreva a situação, defina seu objetivo e receba frases de preparação. O contexto acompanha a conversa por texto ou voz e o feedback final.
+- **Como digo isso?:** disponível no ensaio e nas conversas existentes. O aluno explica sua intenção em português e recebe uma opção em inglês, tradução e explicação. “Usar no rascunho” preenche o campo; a mensagem só é enviada pelo próprio aluno.
+- **Revisar uma frase:** o feedback pode oferecer uma correção de uma fala real do aluno. “Guardar frase para treinar amanhã” guarda apenas esse trecho e um exercício em outro contexto, criptografados com a `DATA_KEY` existente. A revisão fica disponível em 24 horas. O histórico completo e o contexto pessoal do ensaio não são persistidos.
+- **Cota única:** preparação, ajuda, resposta e feedback usam a mesma cota de IA. Os novos recursos validam a resposta do modelo antes de confirmar o consumo e devolvem a mensagem em falhas. Ensaios pessoais não concedem evidências de domínio, porque os objetivos têm dificuldades diferentes.
+- **Planos:** `/app/planos` mostra a cota atual, a renovação e o plano gratuito. A cota gratuita existente por patente é preservada (10 a 40 por dia, mais bônus). Premium está em preparação, com registro de interesse autenticado e sem checkout, preço publicado ou cobrança automática.
+- **Preparação para Premium:** o acesso é verificado no servidor por `users.premiumUntil`, e a cota maior é configurável por `AI_PREMIUM_DAILY_LIMIT` (padrão interno: 100/dia). Só a mutation **interna** `ai.setPremium` pode atribuir esse acesso; antes de vender, configure o meio de pagamento, os preços e um webhook verificado. Expiração retorna automaticamente à cota gratuita e o limite global continua valendo.
+
+Os testes incluem a interface real do ensaio com serviços simulados: contexto entre chamadas, ajuda sem envio automático, recuperação de rascunho, falta de cota, erro ao salvar e nova tentativa. Os testes de contrato rejeitam trechos inventados pelo modelo e verificam a expiração do acesso Premium.
+
 ## Custos
 
 - **Convex, Vercel e Resend:** planos gratuitos atendem bem o começo.
 - **IA:** o consumo depende dos modelos configurados. As cotas por patente e `AI_GLOBAL_DAILY_LIMIT` controlam o número de chamadas.
-- **Voz:** sem custo, roda no navegador.
+- **Voz:** áudio e transcrição pelo provedor têm custo conforme o uso; a síntese do navegador é usada como reserva.

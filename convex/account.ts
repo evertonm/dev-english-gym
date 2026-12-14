@@ -1,5 +1,30 @@
 import { getAuthUserId } from "@convex-dev/auth/server"
 import { mutation, query } from "./_generated/server"
+import { logEvent } from './analytics'
+
+export const premiumStatus = query({
+  args: {},
+  handler: async ctx => {
+    const userId = await getAuthUserId(ctx)
+    const user = userId ? await ctx.db.get(userId) : null
+    return { interested: !!user?.premiumInterestAt, checkoutAvailable: false as const }
+  },
+})
+
+export const joinPremiumInterest = mutation({
+  args: {},
+  handler: async ctx => {
+    const userId = await getAuthUserId(ctx)
+    if (!userId) return { ok: false as const }
+    const user = await ctx.db.get(userId)
+    if (!user) return { ok: false as const }
+    if (!user.premiumInterestAt) {
+      await ctx.db.patch(userId, { premiumInterestAt: Date.now() })
+      await logEvent(ctx, 'premium_interest', userId)
+    }
+    return { ok: true as const }
+  },
+})
 
 // Which social sign-in buttons the app should show.
 export const providers = query({

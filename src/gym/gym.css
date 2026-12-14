@@ -1142,6 +1142,27 @@ html,body,#root{height:100%;margin:0}
 .gym .fx-foot .spoken-reply{flex-wrap:wrap;align-items:center}
 .gym .spoken-reply textarea{flex:1;min-width:140px}
 .gym .fx-foot textarea{min-height:52px;max-height:160px;font-size:16px}
+.gym .practice-form{display:grid;gap:10px;min-width:0}
+.gym .practice-form label{font-weight:800;font-size:14px}
+.gym .practice-form select{width:100%;min-width:0;padding:12px;border:1px solid hsl(var(--line));border-radius:12px;background:hsl(var(--surface));color:hsl(var(--ink));font:inherit}
+.gym .practice-form textarea{width:100%;box-sizing:border-box;resize:vertical}
+.gym .practice-error{padding:12px;border-radius:12px;background:hsl(0 70% 50% / .09);color:hsl(var(--ink));border:1px solid hsl(0 70% 50% / .4)}
+.gym .rehearsal-log{display:flex;flex-direction:column;gap:12px}
+.gym .rehearsal-log>div{display:flex;flex-direction:column;gap:6px;min-width:0}
+.gym .rehearsal-log .msg{max-width:94%;overflow-wrap:anywhere}
+.gym .rehearsal-log .msg.me{align-self:flex-end}
+.gym .rehearsal-composer{flex-wrap:wrap!important;align-items:center!important}
+.gym .rehearsal-reply{display:flex;align-items:flex-end;gap:8px;width:100%;min-width:0}
+.gym .rehearsal-reply textarea{flex:1;min-width:0}
+.gym .rehearsal-reply .btn{flex:none}
+.gym .rehearsal-composer>[role="status"]{flex-basis:100%;margin:0}
+.gym .rehearsal-entry{border-color:hsl(var(--accent) / .45);background:hsl(var(--accent) / .07)}
+.gym .intent-coach{margin:12px 0}
+.gym .plan-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:14px}
+.gym .plan-card{align-items:flex-start}
+.gym .plan-card ul{padding-left:20px;margin:0;line-height:1.6}
+.gym .plan-price{font:900 30px var(--display);margin:0}
+@media(max-width:480px){.gym .rehearsal-reply{flex-wrap:wrap}.gym .rehearsal-reply textarea{flex-basis:100%}.gym .rehearsal-reply .btn{width:100%}}
 .gym .seg{display:flex;flex-wrap:wrap;gap:8px}
 .gym .seg .pill[aria-pressed="true"]{background:hsl(var(--accent));color:hsl(var(--surface));border-color:hsl(var(--accent))}
 .gym .card{background:hsl(var(--surface));border:1px solid hsl(var(--line));border-radius:18px;padding:14px;display:flex;flex-direction:column;gap:8px}

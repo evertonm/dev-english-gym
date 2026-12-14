@@ -12,6 +12,8 @@ export default defineSchema({
     phone: v.optional(v.string()),
     phoneVerificationTime: v.optional(v.number()),
     isAnonymous: v.optional(v.boolean()),
+    premiumUntil: v.optional(v.number()),
+    premiumInterestAt: v.optional(v.number()),
   }).index("email", ["email"]),
   progress: defineTable({
     userId: v.id("users"),

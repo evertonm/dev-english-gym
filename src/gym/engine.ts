@@ -32,6 +32,7 @@ import { highestUnlockedWorld, worldUnlocked } from './world-progression'
 import { ADV_SHORT } from './data-advanced'
 import { USA_SHORT } from './data-usa'
 import { createJourney, feedbackHtml } from './journey'
+import type { PracticeMessage, ReviewPhrase } from '../../shared/rehearsal'
 import type { ReviewItem } from './journey'
 import { CHAT_SKILLS, LESSON_MISSIONS, SKILLS, missionById, purposeOf } from '../../shared/learning'
 import type { DailyMission, Evidence } from '../../shared/learning'
@@ -75,6 +76,8 @@ export type GymDeps = {
   correct: (lessonId: string, text: string) => Promise<AiResult>
   assessMission: (missionId: string, text: string, level: number) => Promise<AiResult>
   conversationFeedback: (scenario: string, history: { role: 'user' | 'assistant'; content: string }[], level: number) => Promise<AiResult>
+  formulate?: (scenario: string, history: PracticeMessage[], intention: string, level: number) => Promise<AiResult>
+  savePhrase?: (phrase: ReviewPhrase) => Promise<{ ok: boolean; code?: string }>
   addMistake: (wrong: string, better: string, tip: string, practicePrompt?: string, practiceAnswer?: string) => void
   dueMistakes: () => ReviewItem[]
   reviewMistake: (id: string, ok: boolean) => void
@@ -492,7 +495,7 @@ function quotaHtml(){
   const q=deps.quota();if(!q||!deps.isAuthed())return '';
   if(q.admin)return '<p class="quota"><span>'+ic('message-circle')+' <b>Ilimitado</b> · conta admin ('+q.used+' hoje)</span></p>';
   const left=Math.max(0,q.limit-q.used);
-  return '<p class="quota'+(left===0?' out':'')+'"><span>'+ic('message-circle')+' <b>'+left+'</b> de '+q.limit+' mensagens hoje</span>'+(q.next?'<span class="s">'+esc(q.next.rank)+' libera '+q.next.limit+'</span>':'')+'</p>';
+  return '<p class="quota'+(left===0?' out':'')+'"><span>'+ic('message-circle')+' <b>'+left+'</b> de '+q.limit+' mensagens hoje</span>'+(q.next?'<span class="s">'+esc(q.next.rank)+' libera '+q.next.limit+'</span>':'')+(deps.open?'<button class="linkbtn" data-panel="plans">Planos e uso</button>':'')+'</p>';
 }
 
 /* ---------- home + phrasebook ---------- */
@@ -982,7 +985,31 @@ function sendMsg(){
   const i=$('#say'),t=i.value.trim();if(!t||chatPhase!=='ready'||chat.busy||!chat.scen||!deps.isAuthed())return;
   if(chat.msgs.length>=60){chat.err='Essa conversa chegou ao fim. Escolha uma situação para começar outra.';renderChat();return}
   if(listening&&dict){try{dict.stop().catch(()=>{})}catch(e){}}
-  i.value='';chat.items.push({who:'me',text:t.slice(0,600)});chat.msgs.push({role:'user',content:t.slice(0,600)});turn();
+  i.value='';chat.intentOpen=false;chat.intentHelp=null;chat.intention='';chat.items.push({who:'me',text:t.slice(0,600)});chat.msgs.push({role:'user',content:t.slice(0,600)});turn();
+}
+async function formulateReply(){
+  const intention=(chat.intention||'').trim();
+  if(!deps.formulate||chat.busy||chat.report||!chat.scen||intention.length<3)return;
+  interruptChat();
+  const current=chat;current.busy=true;current.intentBusy=true;current.err='';chatPhase='waiting';renderChat();
+  try{
+    const result=await deps.formulate(current.scen,current.msgs,intention,chatLevel());
+    if(chat!==current)return;
+    if(result.ok){const help=JSON.parse(result.text);if(typeof help.phrase!=='string'||!help.phrase.trim())throw new Error('Invalid suggestion');current.intentHelp=help}
+    else current.err=aiErr(result.code);
+  }catch{if(chat===current)current.err=aiErr('ERROR')}
+  if(chat===current){current.busy=false;current.intentBusy=false;chatPhase='ready';renderChat()}
+}
+async function saveConversationPhrase(){
+  if(!deps.savePhrase||!chat.report?.review||chat.busy||chat.reviewSaved)return;
+  const current=chat;current.busy=true;current.err='';renderChat();
+  try{
+    const result=await deps.savePhrase(current.report.review);
+    if(chat!==current)return;
+    if(result.ok)current.reviewSaved=true;
+    else current.err=result.code==='LIMIT'?'Sua fila de revisão está cheia. Conclua algumas revisões e tente novamente.':'Não consegui guardar a frase. Tente novamente.';
+  }catch{if(chat===current)current.err='Não consegui guardar a frase. Tente novamente.'}
+  if(chat===current){current.busy=false;renderChat()}
 }
 async function finishConversation(){
   if(!chat.scen||chat.busy||chat.report||chat.msgs.filter(m=>m.role==='user').length<2)return;
@@ -1015,11 +1042,15 @@ function renderChat(){
       ((m.better||m.tip)?'<div class="fix">'+(m.better?'<small>Mais natural</small><span class="en" lang="en">'+esc(m.better)+'</span>':'')+(m.tip?'<span>'+esc(m.tip)+'</span>':'')+'</div>':'');
     const lastAi=k===chat.items.length-1;
     return '<div class="msg ai"><span class="en" lang="en">'+esc(m.reply)+'</span>'+(m.showPt&&m.pt?'<span class="pt">'+esc(m.pt)+'</span>':'')+(m.showHint&&m.hint?'<span class="pt">Você pode dizer:</span><span class="en" lang="en">'+esc(m.hint)+'</span>':'')+
-      '<div class="tools">'+(canSpeak()&&!chatMuted?'<button data-m="say" data-k="'+k+'">Ouvir</button>':'')+(m.pt&&!m.showPt?'<button data-m="pt" data-k="'+k+'">Traduzir</button>':'')+(lastAi&&m.hint&&!m.showHint?'<button data-m="hint" data-k="'+k+'">Não sei o que dizer</button>':'')+'</div></div>';
+      '<div class="tools">'+(canSpeak()&&!chatMuted?'<button data-m="say" data-k="'+k+'">Ouvir</button>':'')+(m.pt&&!m.showPt?'<button data-m="pt" data-k="'+k+'">Traduzir</button>':'')+(lastAi&&m.hint&&!m.showHint?'<button data-m="hint" data-k="'+k+'">Não sei o que dizer</button>':'')+(lastAi&&!chat.report&&deps.formulate?'<button data-intent-toggle aria-expanded="'+Boolean(chat.intentOpen)+'"'+(chat.busy?' disabled':'')+'>Como digo isso?</button>':'')+'</div></div>';
   }).join('');
+  if(chat.intentOpen&&!chat.report)h+='<section class="card intent-coach" aria-label="Ajuda para formular resposta"><form class="practice-form" id="chat-intent-form"><label for="chat-intention">O que você quer dizer?</label><textarea id="chat-intention" rows="2" minlength="3" maxlength="400" required'+(chat.busy?' disabled':'')+' placeholder="Pode explicar em português. Ex.: Quero pedir ajuda para conferir os logs.">'+esc(chat.intention||'')+'</textarea><button class="btn alt" type="submit"'+(chat.busy?' disabled':'')+'>'+(chat.intentBusy?'Preparando sugestão…':'Me ajudar a formular')+'</button></form>'+(chat.intentHelp?'<span class="en" lang="en">'+esc(chat.intentHelp.phrase)+'</span><span class="pt">'+esc(chat.intentHelp.pt||'')+'</span><small>'+esc(chat.intentHelp.tip||'')+'</small><button class="pill" data-intent-use'+(chat.busy?' disabled':'')+'>Usar no rascunho</button>':'')+'<small>A sugestão só será enviada quando você tocar em Enviar. Pedir uma sugestão usa 1 mensagem da cota de IA.</small></section>';
   if(chat.busy)h+='<div class="typing">digitando…</div>';
   if(chat.err)h+='<p class="note">'+esc(chat.err)+'</p>';
-  if(chat.report)h+=feedbackHtml(chat.report)+'<button class="btn alt" data-chat-retry>Praticar esta situação novamente</button>';
+  if(chat.report){h+=feedbackHtml(chat.report);
+    if(chat.report.review&&deps.savePhrase)h+='<section class="card"><h3>Leve esta frase para amanhã</h3><span class="en" lang="en">'+esc(chat.report.review.better)+'</span><button class="btn" data-chat-save'+(chat.busy||chat.reviewSaved?' disabled':'')+'>'+(chat.reviewSaved?'Frase guardada para revisão':chat.busy?'Guardando…':'Guardar frase para treinar amanhã')+'</button>'+(chat.reviewSaved?'<p class="note" role="status">Ela volta em Revisar meus erros em 24 horas, com uma situação diferente.</p>':'')+'</section>';
+    h+='<button class="btn alt" data-chat-retry'+(chat.busy?' disabled':'')+'>Praticar esta situação novamente</button>';
+  }
   $('#log').innerHTML=h;
   renderChatComposer();
   if(on&&selected){const m=$('#v-chat');m.scrollTop=m.scrollHeight}
@@ -1047,7 +1078,7 @@ function conversationChoices(){
       ? '<button class="pill lockd" data-lockscen="'+scene.id+'" title="Libera em '+esc(rankForXp(scene.xp))+'">'+ic('lock')+' '+esc(scene.t)+'</button>'
       : '<button class="pill" data-scen="'+scene.id+'">'+esc(scene.t)+'</button>';
   }).join('');
-  return `<div class="chat-paths">
+  return `${deps.open?'<section class="conversation-card rehearsal-entry"><div><h2>Uma conversa importante chegando?</h2><p>Descreva a situação, prepare frases e ensaie com a IA.</p></div><button class="btn" data-panel="rehearsal">Ensaie sua próxima reunião</button></section>':''}<div class="chat-paths">
     <section aria-labelledby="chat-work">
       <h2 id="chat-work">Praticar situações de trabalho</h2>
       <p>Responda por texto ou voz. A IA faz o papel de um colega e sugere formas mais naturais de falar inglês.</p>
@@ -1066,6 +1097,9 @@ function conversationChoices(){
 $('#v-chat').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
   if(b.dataset.login){deps.login();return}
+  if(b.hasAttribute('data-intent-toggle')){if(chat.busy)return;interruptChat();chat.intentOpen=!chat.intentOpen;renderChat();if(chat.intentOpen)$('#chat-intention')?.focus();return}
+  if(b.hasAttribute('data-intent-use')){if(chat.busy||!chat.intentHelp)return;$('#say').value=chat.intentHelp.phrase.slice(0,600);chatTyping=true;chat.intentOpen=false;renderChat();$('#say').focus();return}
+  if(b.hasAttribute('data-chat-save')){void saveConversationPhrase();return}
   if(b.hasAttribute('data-chat-feedback')){void finishConversation();return}
   if(b.hasAttribute('data-chat-retry')){startScen(chat.scen);return}
   if(b.hasAttribute('data-chat-end')){
@@ -1089,6 +1123,8 @@ $('#v-chat').addEventListener('click',e=>{
     if(b.dataset.m==='say'){if(chatPhase==='ready')speakChatReply(m.reply);return}
     if(b.dataset.m==='pt')m.showPt=true;if(b.dataset.m==='hint')m.showHint=true;renderChat()}
 });
+$('#v-chat').addEventListener('input',e=>{if(e.target.id==='chat-intention'){chat.intention=e.target.value;chat.intentHelp=null}});
+$('#v-chat').addEventListener('submit',e=>{if(e.target.id==='chat-intent-form'){e.preventDefault();void formulateReply()}});
 $('#send').addEventListener('click',sendMsg);
 root.addEventListener('click',e=>{
   const pa=e.target.closest('[data-pushask]');if(pa){const box=pa.closest('.pushask');
@@ -2256,7 +2292,7 @@ function renderMe(){
   const week=[],td=new Date(),wd=td.getDay();for(let k=0;k<7;k++){const x=new Date(td.getFullYear(),td.getMonth(),td.getDate()-wd+k),ds=dayStr(x);week.push('<span class="wd'+(S.days.includes(ds)?' on':'')+(k===wd?' now':'')+(k>wd?' future':'')+'" title="'+x.toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'numeric'})+'"><i>'+'DSTQQSS'[k]+'</i></span>')}
   $('#v-me').innerHTML=
    '<section class="rankcard"><small>Sua patente</small><h1>'+esc(r.name)+'</h1><div class="prog"><i style="width:'+(r.pct*100)+'%"></i></div><p>'+(r.next?'<b>'+S.xp+'</b> xp · faltam <b>'+(r.next-S.xp)+'</b> para '+esc(r.nextName):'<b>'+S.xp+'</b> xp · topo da carreira!')+'</p></section>'+
-   profileShareHtml()+(deps.open?'<div class="hub">'+[['league','trophy','Liga semanal'],['report','chart-bar','Relatório da semana'],['invite','gift','Convide e ganhe'],['certs','certificate','Certificados'],['interview','microphone','Entrevista'],['tools','writing','Corretor']].map(([k,e,t])=>'<button class="hubbtn" data-panel="'+k+'"><span>'+ic(e)+'</span>'+t+'</button>').join('')+'</div>':'')+'<div class="mecols">'+
+   profileShareHtml()+(deps.open?'<div class="hub">'+[['league','trophy','Liga semanal'],['report','chart-bar','Relatório da semana'],['invite','gift','Convide e ganhe'],['certs','certificate','Certificados'],['interview','microphone','Entrevista'],['tools','writing','Corretor'],['rehearsal','message-circle','Ensaiar reunião'],['plans','sparkles','Planos e IA']].map(([k,e,t])=>'<button class="hubbtn" data-panel="'+k+'"><span>'+ic(e)+'</span>'+t+'</button>').join('')+'</div>':'')+'<div class="mecols">'+
    '<section class="mecard"><h3>'+ic('flame:f')+' Ofensiva</h3><p class="bign">'+st+'<span> '+(st===1?'dia':'dias')+'</span></p><div class="week">'+week.join('')+'</div>'+
      '<ul class="perks"><li><span>Bônus de XP agora</span><b>'+(mu>1?pct(mu):'nenhum')+'</b></li>'+(nm?'<li><span>Com '+nm[0]+' dias</span><b>'+pct(nm[1])+'</b></li>':'')+
      '<li><span>Proteções '+ic('shield-check')+'</span><b>'+S.freezes+'/'+MAX_FREEZES+'</b></li>'+(ms?'<li><span>Próximo marco: '+ms+' dias</span><b>+'+ms*5+' xp</b></li>':'')+'</ul>'+

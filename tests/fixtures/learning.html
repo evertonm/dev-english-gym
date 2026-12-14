@@ -8,7 +8,7 @@ import { creditMissionReward, missionReward, nextEvidence } from '../../shared/l
 import { brasiliaDay } from '../../shared/workout.ts'
 const params = new URLSearchParams(location.search)
 const authenticated = params.has('auth')
-const test = window.__learningTest = { calls: 0, logins: [], reviews: [], events: [], progress: null }
+const test = window.__learningTest = { calls: 0, logins: [], reviews: [], events: [], helps: [], saved: [], panels: [], progress: null }
 const day = brasiliaDay(Date.now())
 let progress = JSON.parse(localStorage.getItem('learning-test-progress') || 'null') || { xp: 0, streak: 0, last: '', units: {}, lessons: {}, purpose: 'team', dailyMission: { day, missionId: 'daily-login', steps: 0 } }
 localStorage.setItem('devenglish-sound', 'off')
@@ -37,12 +37,19 @@ test.gym = mountGym(document.getElementById('test-gym'), {
   chat: async () => ({ok:true,text:JSON.stringify({ reply:'What will you do next?', pt:'O que você fará em seguida?', hint:'I will check the logs.', tip:'', better:'' })}),
   correct: async () => ({ok:true,text:'{"better":"I will fix the bug.","tip":"Depois de will, use fix."}'}),
   assessMission: (id, answer) => evaluate(id, answer),
-  conversationFeedback: (id) => evaluate('chat-' + id),
+  conversationFeedback: async (id, history) => {
+    const result = await evaluate('chat-' + id)
+    if (result.ok && params.has('features')) result.text = JSON.stringify({ ...JSON.parse(result.text), review: {wrong:history.filter(m=>m.role==='user').at(-1).content,better:'I will fix the bug.',tip:'Use fix depois de will.',practicePrompt:'Diga que vai revisar o PR amanhã.',practiceAnswer:'I will review the PR tomorrow.'} })
+    return result
+  },
+  formulate: async (scenario,history,intention) => { test.helps.push({scenario,history,intention}); return {ok:true,text:JSON.stringify({phrase:'Could you help me check the logs?',pt:'Você poderia me ajudar a conferir os logs?',tip:'Could you deixa o pedido educado.'})} },
+  savePhrase: async phrase => { test.saved.push(phrase); return {ok:true} },
   addMistake: () => {},
   dueMistakes: () => params.has('review') ? [{id:'mistake-1',wrong:'I will fixed the bug.',better:'I will fix the bug.',tip:'Use a forma base depois de will.',reps:1,practicePrompt:'Diga que vai revisar os testes amanhã.',practiceAnswer:'I will review the tests tomorrow.'}] : [],
   reviewMistake: (id,ok) => test.reviews.push({id,ok}),
   quota: () => authenticated ? {used:0,limit:40,rank:'Estagiário',next:null} : null,
   transcribe: async () => ({ok:false,code:'ERROR'}),
   track: (name,props) => test.events.push({name,props}),
+  open: panel => test.panels.push(panel),
 })
 </script></body></html>
