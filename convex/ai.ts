@@ -11,6 +11,7 @@ import { aiBonus } from "./social"
 import { aiAccess, nextAiTier, rankName, utcDay } from "./perks"
 import { missionById, parseLearningFeedback, SKILLS, CHAT_SKILLS } from "../shared/learning"
 import { parseIntentHelp, parsePreparation, reviewFromFeedback, validPracticeHistory, validRehearsal } from "../shared/rehearsal"
+import { userBilling, premiumDailyLimit } from './billingAccess'
 
 // Whole-app AI calls per day. Keep it under the Gemini project quota (about 500/day for Flash-Lite on the
 // free tier, shared by every user). Raise AI_GLOBAL_DAILY_LIMIT in the Convex dashboard after enabling billing.
@@ -49,7 +50,8 @@ export const consume = internalMutation({
     const xp = await userXp(ctx, userId)
     const admin = await isAdmin(ctx, userId)
     const user = await ctx.db.get(userId)
-    const access = aiAccess(xp, user?.premiumUntil, Number(process.env.AI_PREMIUM_DAILY_LIMIT ?? 100))
+    const billing = await userBilling(ctx, userId)
+    const access = aiAccess(xp, Math.max(user?.premiumUntil ?? 0, billing.access?.activeUntil ?? 0), premiumDailyLimit())
     if (!admin && scenario && xp < (CONVERSATION_SCENARIOS.find((scene) => scene.id === scenario)?.xp ?? 0)) return "LOCKED"
     const day = utcDay()
     const row = await ctx.db
@@ -100,7 +102,8 @@ export const quota = query({
     if (!userId) return { ok: false as const, code: "UNAUTHENTICATED" as const }
     const xp = await userXp(ctx, userId)
     const user = await ctx.db.get(userId)
-    const access = aiAccess(xp, user?.premiumUntil, Number(process.env.AI_PREMIUM_DAILY_LIMIT ?? 100))
+    const billing = await userBilling(ctx, userId)
+    const access = aiAccess(xp, Math.max(user?.premiumUntil ?? 0, billing.access?.activeUntil ?? 0), premiumDailyLimit())
     const row = await ctx.db
       .query("aiUsage")
       .withIndex("by_user_day", (q) => q.eq("userId", userId).eq("day", utcDay()))

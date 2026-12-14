@@ -14,6 +14,8 @@ import type * as admin from "../admin.js";
 import type * as ai from "../ai.js";
 import type * as analytics from "../analytics.js";
 import type * as auth from "../auth.js";
+import type * as billing from "../billing.js";
+import type * as billingAccess from "../billingAccess.js";
 import type * as crons from "../crons.js";
 import type * as crypto from "../crypto.js";
 import type * as gymPrompts from "../gymPrompts.js";
@@ -41,6 +43,8 @@ declare const fullApi: ApiFromModules<{
   ai: typeof ai;
   analytics: typeof analytics;
   auth: typeof auth;
+  billing: typeof billing;
+  billingAccess: typeof billingAccess;
   crons: typeof crons;
   crypto: typeof crypto;
   gymPrompts: typeof gymPrompts;
@@ -82,4 +86,6 @@ export declare const internal: FilterApi<
   FunctionReference<any, "internal">
 >;
 
-export declare const components: {};
+export declare const components: {
+  stripe: import('@convex-dev/stripe/_generated/component.js').ComponentApi<'stripe'>;
+};

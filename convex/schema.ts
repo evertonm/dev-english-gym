@@ -15,6 +15,19 @@ export default defineSchema({
     premiumUntil: v.optional(v.number()),
     premiumInterestAt: v.optional(v.number()),
   }).index("email", ["email"]),
+  stripeCatalog: defineTable({
+    priceId: v.string(), amount: v.number(), currency: v.string(), intervalCount: v.number(),
+    livemode: v.boolean(), validatedAt: v.number(),
+  }).index('by_price', ['priceId']),
+  billingPeriods: defineTable({
+    userId: v.id('users'), subscriptionId: v.string(), invoiceId: v.string(), paidThrough: v.number(),
+  }).index('by_subscription', ['subscriptionId']).index('by_invoice', ['invoiceId']).index('by_user', ['userId']),
+  billingAttempts: defineTable({
+    userId: v.id('users'), nonce: v.string(), createdAt: v.number(), expiresAt: v.number(),
+    windowStart: v.number(), attempts: v.number(), lockUntil: v.number(),
+    customerId: v.optional(v.string()), sessionId: v.optional(v.string()), url: v.optional(v.string()),
+    deletionPending: v.optional(v.boolean()),
+  }).index('by_user', ['userId']),
   progress: defineTable({
     userId: v.id("users"),
     xp: v.number(),

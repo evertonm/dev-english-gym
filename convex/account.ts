@@ -1,5 +1,9 @@
 import { getAuthUserId } from "@convex-dev/auth/server"
-import { mutation, query } from "./_generated/server"
+import { internalMutation, mutation, query } from "./_generated/server"
+import type { MutationCtx } from './_generated/server'
+import type { Id } from './_generated/dataModel'
+import { components } from './_generated/api'
+import { v } from 'convex/values'
 import { logEvent } from './analytics'
 
 export const premiumStatus = query({
@@ -41,6 +45,21 @@ export const deleteAccount = mutation({
   handler: async (ctx) => {
     const userId = await getAuthUserId(ctx)
     if (!userId) return { ok: false as const }
+    // Old clients cannot erase a local account while Stripe could still renew it.
+    const customer = await ctx.runQuery(components.stripe.public.getCustomerByUserId, { userId })
+    if (customer && !customer.deleted) return { ok: false as const, code: 'USE_BILLING_DELETION' }
+    return await eraseUser(ctx, userId)
+  },
+})
+
+export const eraseAccountData = internalMutation({
+  args: { userId: v.id('users') },
+  handler: async (ctx, { userId }) => eraseUser(ctx, userId),
+})
+
+async function eraseUser(ctx: MutationCtx, userId: Id<'users'>) {
+    for (const row of await ctx.db.query('billingPeriods').withIndex('by_user', q => q.eq('userId', userId)).collect()) await ctx.db.delete(row._id)
+    for (const row of await ctx.db.query('billingAttempts').withIndex('by_user', q => q.eq('userId', userId)).collect()) await ctx.db.delete(row._id)
     for (const p of await ctx.db.query("progress").withIndex("by_user", (q) => q.eq("userId", userId)).collect())
       await ctx.db.delete(p._id)
     for (const m of await ctx.db.query("mistakes").withIndex("by_user_due", (q) => q.eq("userId", userId)).collect())
@@ -69,5 +88,4 @@ export const deleteAccount = mutation({
     }
     await ctx.db.delete(userId)
     return { ok: true as const }
-  },
-})
+}

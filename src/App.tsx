@@ -247,7 +247,9 @@ export default function App() {
   const pushUnsubscribe = useMutation(api.push.unsubscribe)
   const pushState = useMutation(api.push.state)
   const pushInfo = useRef<{ status: PushStatus; hour: number }>({ status: 'unsupported', hour: pushHour() })
-  const deleteAccount = useMutation(api.account.deleteAccount)
+  const deleteAccount = useAction(api.billing.deleteAccount)
+  const [deleteError, setDeleteError] = useState('')
+  const [deletingAccount, setDeletingAccount] = useState(false)
   const isAdmin = !!(quota && quota.admin)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const due = dueQuery && dueQuery.ok ? dueQuery.items : []
@@ -639,12 +641,22 @@ export default function App() {
             <button
               className={'linkdanger' + (confirmDelete ? ' armed' : '')}
               type="button"
+              disabled={deletingAccount}
               onClick={async () => {
                 if (!confirmDelete) {
                   setConfirmDelete(true)
                   return
                 }
-                await deleteAccount({}).catch(() => undefined)
+                setDeletingAccount(true)
+                setDeleteError('')
+                try {
+                  const result = await deleteAccount({})
+                  if (!result.ok) {
+                    setDeleteError('Não consegui cancelar a cobrança no Stripe. Sua conta foi preservada. Tente novamente ou fale com o suporte.')
+                    return
+                  }
+                } catch { setDeleteError('Não consegui excluir a conta agora. Tente novamente.'); return }
+                finally { setDeletingAccount(false) }
                 writeLocal(empty)
                 writeOwner('')
                 gymRef.current?.reset()
@@ -653,8 +665,9 @@ export default function App() {
                 setModal('none')
               }}
             >
-              {confirmDelete ? 'Toque de novo para apagar tudo (não dá para desfazer)' : 'Excluir minha conta e meus dados'}
+              {deletingAccount ? 'Cancelando assinatura e excluindo…' : confirmDelete ? 'Confirmar exclusão e cancelar assinatura (não dá para desfazer)' : 'Excluir minha conta e meus dados'}
             </button>
+            {deleteError && <p role="alert" className="practice-error">{deleteError}</p>}
           </div>
         </div>
       )}
