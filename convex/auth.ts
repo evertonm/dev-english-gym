@@ -157,6 +157,7 @@ async function mergeUser(ctx: MutationCtx, from: Id<"users">, to: Id<"users">) {
       await ctx.db.patch(same._id, {
         count: same.count + u.count,
         stt: (same.stt ?? 0) + (u.stt ?? 0),
+        inputTokens:(same.inputTokens??0)+(u.inputTokens??0),outputTokens:(same.outputTokens??0)+(u.outputTokens??0),textCostMicros:(same.textCostMicros??0)+(u.textCostMicros??0),measuredCalls:(same.measuredCalls??0)+(u.measuredCalls??0),
       });
       await ctx.db.delete(u._id);
     } else await ctx.db.patch(u._id, { userId: to });
@@ -182,5 +183,6 @@ async function mergeUser(ctx: MutationCtx, from: Id<"users">, to: Id<"users">) {
       await ctx.db.delete(t._id);
     await ctx.db.delete(s._id);
   }
+  for(const t of await ctx.db.query('supportTickets').withIndex('by_user',q=>q.eq('userId',from)).collect())await ctx.db.patch(t._id,{userId:to});
   await ctx.db.delete(from);
 }
