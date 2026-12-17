@@ -436,7 +436,7 @@ function playTTS(text,lang,{slow,done,fallback}){
   voicePlayer.play(lang+'|'+text,{
     rate:slow?0.72:1,
     done,
-    fallback:browserVoice()?fallback:undefined,
+    fallback:browserVoice()&&(lang==='pt'?ptVoice&&enVoice:enVoice)?fallback:undefined,
     fetchUrl:deps.tts?async()=>{const result=await deps.tts(text.slice(0,900),lang);return result.ok?result.url:undefined}:undefined,
   });
 }
