@@ -1,4 +1,5 @@
 User-agent: *
 Allow: /
 Disallow: /admin
-Sitemap: https://dev-english-br.vercel.app/sitemap.xml
+Disallow: /app/admin
+Sitemap: https://dev-english.com/sitemap.xml

@@ -4,10 +4,44 @@ import { GUEST_PRACTICE_LIMIT } from '../gym/guest-practice'
 import './landing-intro.css'
 
 const views = [
-  { id: 'board', label: 'Tabuleiro', title: 'Veja o que praticar hoje', detail: 'Encontre seu treino do dia e acompanhe seu progresso na trilha.', alt: 'Tela Seu treino do Dev English com a prática do dia e o tabuleiro Vila Júnior.' },
-  { id: 'workout', label: 'Exercício', title: 'Escreva como faria no trabalho', detail: 'Leia um comentário de pull request e formule sua própria resposta em inglês.', alt: 'Exercício de code review com a pergunta em inglês e o campo para responder.' },
-  { id: 'feedback', label: 'Feedback', title: 'Compare e leve uma frase com você', detail: 'Veja uma resposta possível e entenda por que cada parte funciona.', alt: 'Tela de feedback com a resposta enviada, um exemplo comentado e três dicas.' },
+  { id: 'plan', label: 'Plano de estudos', title: 'Saiba exatamente o que estudar agora.', detail: 'Escolha seu objetivo e ritmo. Retome a próxima atividade da sua trilha.', href: '/app/ajuda', action: 'Montar meu plano' },
+  { id: 'interview', label: 'Entrevistas', title: 'Prepare-se para trabalhar na gringa.', detail: 'Nove modos de entrevista com IA, incluindo autonomia, conflitos e system design.', href: '/app/entrevista', action: 'Explorar entrevistas' },
+  { id: 'conversation', label: 'Conversação', title: 'Pratique o inglês que você realmente usa.', detail: 'Responda por voz ou texto e receba sugestões de comunicação no trabalho.', href: '/app/conversa', action: 'Praticar conversação' },
 ] as const
+
+// Illustrative product previews, kept as HTML so labels remain readable and
+// the landing does not depend on screenshots of an earlier release.
+function ProductPreview({id}:{id:typeof views[number]['id']}) {
+  return <div className="lp-preview">
+    <div className="lp-preview-top"><span><img src="/logo192.png" alt="" width="24" height="24"/> Dev English</span><small>Prévia ilustrativa</small></div>
+    {id==='plan' ? <div className="lp-preview-content">
+      <div className="lp-preview-label">MEU PLANO DE ESTUDOS</div>
+      <h3>Uma atividade por vez.</h3>
+      <div className="lp-preview-goal"><span>Objetivo · Vaga internacional</span><b>10 min / sessão</b></div>
+      <div className="lp-preview-progress"><span/></div>
+      <div className="lp-preview-label">PRÓXIMA ATIVIDADE</div>
+      <div className="lp-preview-card"><b>Pratique sua próxima aula</b><span>Continue de onde parou na trilha.</span></div>
+      <div className="lp-preview-row"><span>01 · Aula e vocabulário</span><b>5 min</b></div>
+      <div className="lp-preview-row"><span>02 · Treino de inglês</span><b>4 min</b></div>
+      <div className="lp-preview-action">Continuar meu plano →</div>
+    </div> : id==='interview' ? <div className="lp-preview-content">
+      <div className="lp-preview-label">ROAD TO GLOBAL CAREER</div>
+      <h3>Simulador de entrevista</h3>
+      <div className="lp-preview-tags"><span>Full Stack</span><span>B2</span><span>Carreira global</span></div>
+      <div className="lp-preview-card"><span>Entrevistador IA · Exemplo</span><b lang="en">Tell me about a technical decision you owned. What was the impact?</b></div>
+      <div className="lp-preview-tags"><span>Autonomia</span><span>System design</span><span>Comunicação escrita</span></div>
+      <div className="lp-preview-row"><span>Responda em inglês</span><b>Voz ou texto</b></div>
+      <div className="lp-preview-action">Treinar entrevista →</div>
+    </div> : <div className="lp-preview-content">
+      <div className="lp-preview-label">CONVERSAÇÃO COM IA · DAILY</div>
+      <h3>Fale como parte do time.</h3>
+      <div className="lp-preview-card"><span>IA</span><b lang="en">Any blockers today?</b></div>
+      <div className="lp-preview-card lp-preview-own"><span>Você</span><b lang="en">I have a problem with the API.</b></div>
+      <div className="lp-preview-card lp-preview-tip"><span>Uma forma de ser mais específico</span><b lang="en">I'm blocked on an API issue.</b></div>
+      <div className="lp-preview-action">Praticar por voz ou texto →</div>
+    </div>}
+  </div>
+}
 
 const clamp = (value: number) => Math.min(1, Math.max(0, value))
 const tourMedia = '(min-width: 800px) and (min-height: 700px) and (prefers-reduced-motion: no-preference)'
@@ -126,12 +160,12 @@ export function LandingIntro({ action }: { action: ReactNode }) {
   return (
     <section className="lp-product-intro" aria-labelledby="hero-title">
       <div className="lp-wrap lp-product-copy">
-        <h1 id="hero-title">Pratique o inglês<br className="lp-title-break" /> <strong>do seu trabalho.</strong></h1>
+        <h1 id="hero-title">Inglês para devs.<br className="lp-title-break" /> <strong>Da daily à vaga na gringa.</strong></h1>
         <div>
-          <p className="body-2">Converse com a IA por voz ou texto e pratique o inglês de dailies, code reviews e entrevistas.</p>
+          <p className="body-2">Monte seu plano de estudos, treine entrevistas internacionais e converse com IA. Aprenda inglês com situações reais da tecnologia.</p>
           <div className="lp-product-actions">
             {action}
-            <a href="#demo" className="button-sm">Testar exercício <span aria-hidden="true">↓</span></a>
+            <a href="/teste-ingles-dev" className="button-sm">Testar meu inglês <span aria-hidden="true">↗</span></a>
           </div>
           <p className="caption-1">{GUEST_PRACTICE_LIMIT} atividades sem login.</p>
         </div>
@@ -149,10 +183,9 @@ export function LandingIntro({ action }: { action: ReactNode }) {
             </div>
             <div className="lp-product-deck">
               {views.map((item, index) => (
-                <picture key={item.id} className="lp-product-shot" data-position={(index - selected + views.length) % views.length} aria-hidden={index !== selected ? true : undefined}>
-                  <source media="(max-width: 620px)" srcSet={`/landing/${item.id}-mobile.webp`} />
-                  <img src={`/landing/${item.id}.webp`} alt={item.alt} width="880" height="560" decoding="async" fetchPriority={index === 0 ? 'high' : 'auto'} />
-                </picture>
+                <div key={item.id} className="lp-product-shot" data-position={(index - selected + views.length) % views.length} aria-hidden={index !== selected ? true : undefined}>
+                  <ProductPreview id={item.id} />
+                </div>
               ))}
             </div>
           </div>
@@ -160,6 +193,7 @@ export function LandingIntro({ action }: { action: ReactNode }) {
             <div key={view.id}>
               <h2 className="heading-6">{view.title}</h2>
               <p className="body-5">{view.detail}</p>
+              <a className="lp-preview-link button-sm" href={view.href}>{view.action} ↗</a>
             </div>
             <div className="lp-product-progress" aria-hidden="true" />
           </div>

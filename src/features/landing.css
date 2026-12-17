@@ -269,3 +269,18 @@
   .lp-menu[open] [data-close] span:first-child { transform: translateY(3px) rotate(45deg) }
   .lp-menu[open] [data-close] span:last-child { transform: translateY(-3px) rotate(-45deg) }
 }
+
+.lp-resources { padding-block:64px 56px }
+.lp-resources .lp-section-intro { max-width:780px }
+.lp-resources .lp-section-intro .caption-3 { color:#a8c2ef;letter-spacing:.12em;margin-bottom:12px }
+.lp .lp-resources .lp-section-intro .body-2 { color:var(--lp-muted);margin-top:12px }
+.lp-resource-grid { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--lp-line);border:1px solid var(--lp-line);border-radius:18px;overflow:hidden;margin-top:30px }
+.lp-resource { display:flex;flex-direction:column;align-items:flex-start;gap:12px;min-width:0;padding:24px;background:#0d1930 }
+.lp-resource-meta { display:flex;align-items:center;gap:10px;color:#b2c8ed }
+.lp-resource-meta span { color:#809dcf;font-size:1.4rem;letter-spacing:-.05em;font-weight:600 }
+.lp-resource-meta small { font-size:10px;letter-spacing:.09em;font-weight:700 }
+.lp .lp-resource p { color:var(--lp-muted);max-width:42ch }
+.lp .lp-resource a { margin-top:auto;padding-block:8px;color:#d7e7ff;text-decoration:underline;text-underline-offset:4px }
+.lp-resource:hover { background:#13223c }
+@media(max-width:900px){.lp-resource-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:620px){.lp-resources{padding-block:40px 30px}.lp-resource-grid{grid-template-columns:minmax(0,1fr);margin-top:20px}.lp-resource{padding:20px;gap:9px}.lp-footer>div{flex-wrap:wrap}}
