@@ -26,7 +26,7 @@ export function PrivacyPanel({authed,onClose,onLogin,onDelete,onDisablePush}:{au
       for(const kind of categories){
         const rows:unknown[]=[];let cursor:string|null=null
         for(;;){
-          const page=await convex.query(api.privacy.exportPage,{kind,paginationOpts:{cursor,numItems:50}})
+          const page:{page:unknown[];isDone:boolean;continueCursor:string}=await convex.query(api.privacy.exportPage,{kind,paginationOpts:{cursor,numItems:50}})
           rows.push(...page.page)
           if(page.isDone)break
           if(!page.continueCursor||page.continueCursor===cursor)throw new Error('Incomplete export')
