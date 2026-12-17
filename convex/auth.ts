@@ -34,6 +34,15 @@ const social = [
 export const { auth, signIn, signOut, store, isAuthenticated } = convexAuth({
   providers: [EmailPassword, ResendOTP, ...social],
   callbacks: {
+    // Keep the OAuth return on the exact app origin where the verifier was created.
+    async redirect({ redirectTo }) {
+      const allowed = new Set(['https://dev-english.com', 'https://dev-english-br.vercel.app', 'https://dev-english-gym-sepia.vercel.app']);
+      const base = 'https://dev-english.com';
+      if (typeof redirectTo !== 'string' || !redirectTo || /[\\\\\u0000-\u0020]/.test(redirectTo) || redirectTo.startsWith('//')) throw new Error('Invalid redirect destination');
+      const url = new URL(redirectTo, base);
+      if (!allowed.has(url.origin) || url.username || url.password) throw new Error('Invalid redirect destination');
+      return url.href;
+    },
     // One person = one account, whatever the sign-in method.
     // Google / LinkedIn / e-mail code prove the address, so they join the account that
     // already has that e-mail. Password sign-up proves nothing (no confirmation e-mail),
