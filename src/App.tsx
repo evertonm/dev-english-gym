@@ -837,7 +837,7 @@ function LoginSheet({ limited, onClose }: { limited: boolean; onClose: () => voi
           Agora não
         </button>
         <p className="legal">
-          Ao entrar, você concorda com os <a href="/termos.html" target="_blank" rel="noopener">Termos de uso</a> e a{' '}
+          Após entrar, confirme o aceite dos <a href="/termos.html" target="_blank" rel="noopener">Termos de uso</a>. Consulte a{' '}
           <a href="/privacidade.html" target="_blank" rel="noopener">Política de privacidade</a>.
         </p>
       </div>
