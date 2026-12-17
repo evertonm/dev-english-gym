@@ -353,10 +353,10 @@ function chatLevel(){let v=-1;try{const r=localStorage.getItem(CHATLV_KEY);if(r!
 let dictSink=null;
 let listening=false;
 function makeDict(){
-  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR)return null;
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR||!('processLocally' in SR.prototype))return null;
   let rec=null,fin=null,st=null;
   return{onFinal(f){fin=f},onState(f){st=f},
-    start(){return new Promise((res,rej)=>{try{rec=new SR();rec.lang='en-US';rec.interimResults=true;rec.continuous=false;rec.maxAlternatives=5;
+    start(){return new Promise((res,rej)=>{try{rec=new SR();rec.processLocally=true;rec.lang='en-US';rec.interimResults=true;rec.continuous=false;rec.maxAlternatives=5;
       rec.onresult=e=>{for(let i=e.resultIndex;i<e.results.length;i++){const r=e.results[i];
         if(r.isFinal){const alts=Array.from(r).map(a=>a.transcript).filter(Boolean);if(fin)fin({text:alts[0]||'',alts});livePreview('')}
         else livePreview(r[0].transcript)}};
@@ -411,7 +411,7 @@ function makeMic(){
   let fin=null,st=null,cur=null;
   [browser,cloud].forEach(d=>{if(d){d.onFinal(x=>fin&&fin(x));d.onState(x=>st&&st(x))}});
   return{onFinal(f){fin=f},onState(f){st=f},
-    async start(){cur=(cloud&&deps.isAuthed())?cloud:browser;if(!cur)return;try{await cur.start()}catch(e){if(cur===cloud&&browser){cur=browser;await browser.start()}else throw e}},
+    async start(){cur=(cloud&&deps.isAuthed())?cloud:browser;if(!cur){toast('Reconhecimento de voz local indisponível neste navegador. Entre na conta para usar a transcrição ou digite.');throw new Error('LOCAL_SPEECH_UNAVAILABLE')}try{await cur.start()}catch(e){if(cur===cloud&&browser){cur=browser;await browser.start()}else throw e}},
     stop(){return cur?cur.stop():Promise.resolve()}}
 }
 let dict=makeMic();
