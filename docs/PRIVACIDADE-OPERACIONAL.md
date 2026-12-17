@@ -9,10 +9,11 @@ Este registro é um plano de adequação, não certificação. Antes de declarar
 |---|---|---|---|
 | Conta/login | e-mail, hash/sessões, aceite | serviço / contrato; registro de direitos | vida da conta |
 | Aprendizado | progresso, objetivos, respostas selecionadas, correções, notas | contrato | vida da conta |
-| IA | texto, áudio, contexto | contrato; segurança/limites em legítimo interesse | trânsito; correções selecionadas; contadores 30 dias |
+| IA | texto, áudio, contexto | contrato; segurança/limites em legítimo interesse | trânsito; correções selecionadas; contadores 32 dias |
 | Métricas próprias | eventos, identificador pseudônimo, conta quando autenticada | legítimo interesse (documentar teste de balanceamento) | 90 dias |
 | Liga e certificados | apelido, pontos, nome do certificado | serviço, legítimo interesse com oposição | até exclusão/revogação |
 | Push | endpoint, chaves, hora, fuso, progresso | consentimento opcional | até revogação/invalidade/exclusão |
+| Atendimento de pagamentos | e-mail de contato, telefone opcional, assunto, descrição e resposta criptografados | atendimento e exercício de direitos | enquanto necessário; revisar e eliminar após encerramento e prazos legais aplicáveis |
 | Cobrança | e-mail e IDs de transação/assinatura | contrato, obrigações legais | conforme necessidade legal/financeira |
 | Direitos do titular | solicitação e evidências mínimas | obrigação legal/exercício regular de direitos | definir por finalidade e prescrição |
 
