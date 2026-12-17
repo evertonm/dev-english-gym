@@ -13,6 +13,7 @@ import { GUEST_PRACTICE_LIMIT, parseLoginResume } from '@/gym/guest-practice'
 import type { LoginResume } from '@/gym/guest-practice'
 import { GUEST_LIMIT_SEEN, GUEST_LIMIT_SIGNED_IN } from '../shared/guest-metrics'
 import { InterviewPanel } from './features/Interview'
+import { StudyGuide } from './features/StudyGuide'
 import { ToolsPanel } from './features/Tools'
 import { RehearsalPanel } from './features/Rehearsal'
 import { PlansPanel } from './features/Plans'
@@ -558,6 +559,24 @@ export default function App() {
           })
         }
       }} />}
+      {panel === 'help' && <StudyGuide
+        key={conversationAccount ?? 'guest'}
+        plan={gymRef.current?.getStudyPlan()}
+        onSave={(purpose, goal) => {
+          gymRef.current?.patch({ purpose: purposeOf(purpose), purposeUpdatedAt: Date.now(), goal })
+          return gymRef.current?.getStudyPlan()
+        }}
+        onStart={key => {
+          closePanel()
+          requestAnimationFrame(() => gymRef.current?.startStudyStep(key))
+        }}
+        onPlacement={() => {
+          closePanel()
+          requestAnimationFrame(() => gymRef.current?.startPlacement())
+        }}
+        onOpen={name => { closePanel(); requestAnimationFrame(() => openPanel(name)) }}
+        onClose={closePanel}
+      />}
       {panel === 'interview' && <InterviewPanel authed={authed} onClose={closePanel} onLogin={toLogin} />}
       {panel === 'tools' && <ToolsPanel authed={authed} onClose={closePanel} onLogin={toLogin} />}
       {panel === 'rehearsal' && <RehearsalPanel key={conversationAccount ?? 'guest'} authed={authed} onClose={closePanel} onLogin={toLogin} />}
