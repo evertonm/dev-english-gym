@@ -426,7 +426,7 @@ try{if(browserVoice()){pickVoice();speechSynthesis.onvoiceschanged=pickVoice}}ca
 // Starts by itself when a lesson card opens; the learner can turn it off (remembered on this device).
 const NARR_KEY='devenglish-narration';
 const narrOn=()=>{try{return localStorage.getItem(NARR_KEY)!=='off'}catch(e){return true}};
-// Natural voice (OpenAI TTS, cached on the server) with the device voice as fallback.
+// Natural voice (OpenAI TTS, not persisted on the server), with local device voice as fallback.
 const player=typeof Audio!=='undefined'?new Audio():null;
 const voicePlayer=createSpeechPlayer(player,()=>{if(browserVoice())speechSynthesis.cancel()});
 if(player){player.preload='auto';root.addEventListener('pointerdown',voicePlayer.unlock,{capture:true,signal:rootEvents.signal})}
@@ -441,7 +441,7 @@ function playTTS(text,lang,{slow,done,fallback}){
   });
 }
 function narrate(parts,done){
-  const lines=parts.filter(([text])=>text);
+  const lines=parts.filter(([text,lang])=>text&&(lang==='pt'?ptVoice:enVoice));
   if(!lines.length){done();return}
   try{
     lines.forEach(([text,lang],index)=>{const u=new SpeechSynthesisUtterance(text);u.lang=lang==='pt'?'pt-BR':'en-US';
