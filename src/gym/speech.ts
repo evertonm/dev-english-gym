@@ -29,6 +29,7 @@ export function createSpeechPlayer(audio: AudioPlayer | null, cancelLocal: () =>
       audio.onended = null
       audio.onerror = null
       audio.pause()
+      audio.src = ''
     }
     if (previous?.local) cancelLocal()
   }
@@ -39,7 +40,8 @@ export function createSpeechPlayer(audio: AudioPlayer | null, cancelLocal: () =>
     const inFlight = pending.get(key)
     if (inFlight) return inFlight
     const request = fetchUrl().then(url => {
-      if (url) urls.set(key, url)
+      // Only ephemeral in-memory audio; never persist to browser storage.
+      if (url) { if(urls.size>=8) urls.delete(urls.keys().next().value!); urls.set(key, url) }
       return url
     }).catch(() => undefined).finally(() => pending.delete(key))
     pending.set(key, request)
