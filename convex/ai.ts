@@ -539,6 +539,7 @@ const STAGES: Record<string, string> = {
   conflict: "a behavioral interview about disagreements with a manager, constructive escalation, evidence, compromise and learning",
   async: "a written asynchronous communication assessment for a distributed engineering team",
   global: "a comprehensive remote career interview combining behavioral, technical and written communication exercises",
+  system_design: "a role-appropriate system design interview covering requirements, constraints, alternatives, architecture, reliability and validation",
 }
 const INTERVIEW_QUESTIONS = 6
 const GLOBAL_TOPICS = [
@@ -558,6 +559,7 @@ function interviewFocus(stage: string, asked: number): string {
   if (stage === "conflict") return (asked === 0
     ? "Start with a real disagreement with a manager and how it was resolved. "
     : "Probe listening, evidence, respectful disagreement, alignment, outcome or lessons. ")
+  if (stage === "system_design") return "Start with a bounded architecture problem suitable for the role. Progress through clarifying requirements, assumptions, constraints, alternatives, trade-offs, reliability and validation. Ask one focused question at a time, not a coding exam. "
   if (stage === "async") return "Provide a realistic, self-contained fictional scenario; request one written Slack update, incident handoff, technical decision summary or clarification for a distributed team. Rotate tasks and assess context, decision, next steps, ownership and deadlines when relevant. "
   return "Ask concrete questions appropriate to the chosen stage, including real examples, trade-offs and remote collaboration where relevant. "
 }
@@ -621,7 +623,7 @@ export const interviewReport = action({
       `You are an experienced hiring manager and English coach. Evaluate this mock interview (${stage}) for a remote ${roleName} role. ` +
       "The candidate is a Brazilian developer. Judge their ENGLISH COMMUNICATION and the quality of their answers (clear, specific, structured, with results). " +
       "Be honest and kind. Write all explanations in Brazilian Portuguese; English examples stay in English. " +
-      "Evaluate only what the transcript demonstrates: personal ownership and evidence, STAR or context-action-result, collaborative disagreement, technical reasoning and trade-offs, async clarity (context, decision, next action, owner and deadline when relevant), autonomy and candidate questions, only as applicable to the questions actually asked. Do not punish missing topics that were never asked. Never invent candidate experience or results, and use placeholders when a measure is missing. Text or transcribed responses cannot establish pronunciation or real hiring suitability. " +
+      "Evaluate only what the transcript demonstrates: personal ownership and evidence, STAR or context-action-result, collaborative disagreement, technical reasoning and trade-offs, async clarity (context, decision, next action, owner and deadline when relevant), autonomy and candidate questions, only as applicable to the questions actually asked. Do not punish missing topics that were never asked. Never invent candidate experience or results, and use placeholders when a measure is missing. Text or transcribed responses cannot establish pronunciation or real hiring suitability. In scores, fluency means fluency of expression in the available text, not accent or pronunciation. Add numeric 0-10 scores for ownership, collaboration, async, and reasoning only where the transcript contains relevant evidence; omit otherwise. " +
       "Answer ONLY with one JSON object, no markdown: " +
       '{"overall":0-100,"verdict":"one sentence in Portuguese summarizing practice readiness and key evidence, not a hiring decision","scores":{"fluency":0-10,"grammar":0-10,"vocabulary":0-10,"clarity":0-10,"content":0-10},' +
       '"strengths":["2-3 short points in Portuguese"],"improve":[{"you":"something the candidate actually said","better":"a stronger version in English","why":"short reason in Portuguese"}],' +
