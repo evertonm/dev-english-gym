@@ -17,7 +17,7 @@ export function parseJson<T>(text: string): T | null {
 }
 
 export function aiError(code: string): string {
-  if (code === 'LIMIT') return 'Você usou todas as mensagens com a IA de hoje. Volte amanhã ou suba de patente para ganhar mais.'
+  if (code === 'LIMIT') return 'Você atingiu um limite de IA. Consulte Planos e uso da IA para verificar sua cota diária ou mensal.'
   if (code === 'BUSY') return 'A IA está muito ocupada agora. Tente de novo em alguns minutos.'
   if (code === 'UNAUTHENTICATED') return 'Entre na sua conta para usar a IA.'
   if (code === 'BAD_INPUT') return 'Não deu para enviar esse texto. Confira e tente de novo.'
