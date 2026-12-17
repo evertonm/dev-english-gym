@@ -32,12 +32,20 @@ const STAGES: [string, string][] = [
   ['technical', 'Técnica'],
   ['behavioral', 'Comportamental'],
   ['final', 'Final com CTO'],
+  ['global', 'Carreira global'],
+  ['ownership', 'Autonomia e impacto'],
+  ['conflict', 'Conflitos e liderança'],
+  ['async', 'Comunicação escrita'],
 ]
 const STAGE_PRACTICE: Record<string, string> = {
   screen: 'Prepare um resumo da sua experiência, por que a vaga faz sentido para você e sua disponibilidade de horário.',
   technical: 'Escolha um projeto real. Explique o problema, a decisão técnica, as alternativas e o resultado.',
   behavioral: 'Pense em uma história real. Conte a situação, o que você precisava fazer, o que fez e qual foi o resultado (STAR).',
   final: 'Prepare exemplos de decisões e prioridades. Explique como você avaliou o impacto para clientes e para a equipe.',
+  global: 'Seis desafios: decisão própria, conflito, raciocínio técnico, update escrito, autonomia remota e perguntas ao recrutador. Use exemplos reais, sem inventar métricas.',
+  ownership: 'Conte uma decisão que você tomou, por que escolheu esse caminho e o impacto antes/depois. Se não tiver números, descreva evidências reais.',
+  conflict: 'Descreva uma discordância com seu gestor: contexto, seu posicionamento, como ouviu o outro lado, resolução e aprendizado.',
+  async: 'Escreva mensagens em inglês que funcionem sem uma reunião: contexto, decisão, impacto e próximos passos, com responsáveis e prazos quando fizer sentido.',
 }
 const LEVELS: [string, string][] = [
   ['0', 'A2'],
@@ -153,7 +161,9 @@ export function InterviewPanel({ authed, onClose, onLogin }: { authed: boolean; 
       })
       if (line.done) setDone(true)
       setTyping(false)
-      narrate(line.reply)
+      const writtenTask = stage === 'async' || (stage === 'global' && next.filter(t => t.role === 'user').length === 3)
+      if (writtenTask) setPhase('ready')
+      else narrate(line.reply)
       return true
     } catch {
       if (!activeRef.current) return false
@@ -166,7 +176,7 @@ export function InterviewPanel({ authed, onClose, onLogin }: { authed: boolean; 
   }
 
   async function start() {
-    if (!mutedRef.current) unlockInterviewVoice()
+    if (stage !== 'async' && !mutedRef.current) unlockInterviewVoice()
     setStarted(true)
     setTurns([])
     setItems([])
@@ -213,6 +223,7 @@ export function InterviewPanel({ authed, onClose, onLogin }: { authed: boolean; 
   }
 
   const answers = turns.filter((t) => t.role === 'user').length
+  const writtenTask = stage === 'async' || (stage === 'global' && answers === 3)
   const title = 'Simulador de entrevista'
   const voiceToggle = <button className="pill" type="button" onClick={toggleVoice}>{muted ? 'Ativar voz da entrevistadora' : 'Silenciar voz da entrevistadora'}</button>
 
@@ -221,7 +232,7 @@ export function InterviewPanel({ authed, onClose, onLogin }: { authed: boolean; 
       <FullPanel title={title} onClose={onClose}>
         <NeedLogin
           onLogin={onLogin}
-          text="Treine uma entrevista completa em inglês para vagas remotas: a IA faz o entrevistador, corrige cada resposta e no fim te dá uma nota com relatório. Entre para começar, é grátis."
+          text="Treine entrevistas internacionais com IA: decisões com impacto, conflitos, raciocínio técnico e comunicação assíncrona. Receba feedback de inglês e de conteúdo. Entre para começar, é grátis."
         />
       </FullPanel>
     )
@@ -235,6 +246,7 @@ export function InterviewPanel({ authed, onClose, onLogin }: { authed: boolean; 
             <span>/100 · {roleName(role)} · {stageName(stage)}</span>
           </div>
           <p style={{ margin: 0 }}>{report.verdict}</p>
+          <p className="note">Avaliação de treino por IA; não é certificação de inglês nem decisão real de contratação. Pronúncia não é avaliada pelo texto.</p>
         </div>
         <div className="card">
           <h3>Notas</h3>
@@ -311,6 +323,11 @@ export function InterviewPanel({ authed, onClose, onLogin }: { authed: boolean; 
         <p className="note">
           Simule uma etapa de um processo seletivo internacional em inglês, com até seis perguntas, feedback nas respostas e um relatório no fim.
         </p>
+        <div className="card">
+          <h3>Road to Global Career</h3>
+          <p style={{ margin: 0 }}>Treine o que vai além do código: decisões com impacto, discordâncias profissionais, comunicação remota e autonomia.</p>
+          <button type="button" className="btn alt" aria-pressed={stage === 'global'} onClick={() => setStage('global')}>{stage === 'global' ? 'Carreira global selecionada' : 'Escolher carreira global'}</button>
+        </div>
         <p className="lbl">Vaga</p>
         <Seg label="Vaga" value={role} options={ROLES} onChange={setRole} />
         <p className="lbl">Etapa</p>
@@ -318,7 +335,7 @@ export function InterviewPanel({ authed, onClose, onLogin }: { authed: boolean; 
         <p className="note"><strong>Como se preparar.</strong> {STAGE_PRACTICE[stage]}</p>
         <p className="lbl">Seu nível</p>
         <Seg label="Nível" value={level} options={LEVELS} onChange={setLevel} />
-        {voiceToggle}
+        {stage !== 'async' && voiceToggle}
         <button className="btn" type="button" onClick={() => void start()}>
           Começar entrevista
         </button>
@@ -341,7 +358,7 @@ export function InterviewPanel({ authed, onClose, onLogin }: { authed: boolean; 
       </FullPanel>
     )
 
-  const hasMicrophone = canRecordReply()
+  const hasMicrophone = !writtenTask && canRecordReply()
   const { canRecord, canStop, canType } = replyControls(busy || reportBusy ? 'waiting' : phase, hasMicrophone)
   const replyStatus = {
     waiting: 'Aguardando a próxima pergunta…',
@@ -371,7 +388,7 @@ export function InterviewPanel({ authed, onClose, onLogin }: { authed: boolean; 
           <textarea
             autoFocus={typing}
             aria-label="Sua resposta em inglês"
-            placeholder="Responda em inglês…"
+            placeholder={writtenTask ? 'Escreva seu update em inglês…' : 'Responda em inglês…'}
             value={text}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => {
@@ -394,7 +411,8 @@ export function InterviewPanel({ authed, onClose, onLogin }: { authed: boolean; 
 
   return (
     <FullPanel title={roleName(role) + ' · ' + stageName(stage)} onClose={onClose} footer={footer}>
-      {voiceToggle}
+      {stage !== 'async' && voiceToggle}
+      {writtenTask && !done && answers < 6 && <p className="note"><strong>Desafio escrito.</strong> Inclua contexto, decisão e próximos passos, com responsáveis e prazos se forem relevantes. Responda digitando, como em um time remoto.</p>}
       <div className="qa">
         {items.map((m, i) =>
           m.who === 'ai' ? (
@@ -412,7 +430,7 @@ export function InterviewPanel({ authed, onClose, onLogin }: { authed: boolean; 
                 </>
               )}
               <div className="tools">
-                {!muted && <button type="button" disabled={phase !== 'ready'} onClick={() => narrate(m.line.reply)}>
+                {stage !== 'async' && !muted && <button type="button" disabled={phase !== 'ready'} onClick={() => narrate(m.line.reply)}>
                   Ouvir
                 </button>}
                 {m.line.pt && !m.showPt && (
