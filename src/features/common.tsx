@@ -41,7 +41,7 @@ export function FullPanel({ title, onClose, children, footer }: { title: string;
   useEffect(() => {
     ref.current?.querySelector<HTMLElement>('.fx-x')?.focus({ preventScroll: true })
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') close.current()
+      if (e.key === 'Escape' && !e.defaultPrevented && !ref.current?.closest('[inert]') && !document.querySelector('.gym .sheet-bg')) close.current()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
