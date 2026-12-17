@@ -89,6 +89,10 @@ export default defineSchema({
     count: v.number(),
     // Voice transcriptions today (cheap, so they don't use the message quota; capped separately)
     stt: v.optional(v.number()),
+    inputTokens: v.optional(v.number()),
+    outputTokens: v.optional(v.number()),
+    textCostMicros: v.optional(v.number()),
+    measuredCalls: v.optional(v.number()),
   }).index("by_user_day", ["userId", "day"]).index("by_day", ["day"]),
   // Web push subscriptions (one per browser). The client keeps last/streak up to date so reminders
   // work for guests too. tz = minutes east of UTC (Brasília = -180); hour = local reminder hour.
@@ -147,6 +151,11 @@ export default defineSchema({
     .index("by_user", ["userId"])
     .index("by_user_ts", ["userId", "ts"]),
   // AI calls made by the whole app per day, to stay inside the Gemini project quota.
+  supportTickets: defineTable({
+    userId: v.id("users"), email: v.string(), phone: v.string(), subject: v.string(), message: v.string(),
+    status: v.union(v.literal("open"),v.literal("review"),v.literal("closed")),
+    createdAt:v.number(), updatedAt:v.number(), reply:v.optional(v.string()),
+  }).index("by_user",["userId"]).index("by_created",["createdAt"]).index("by_status",["status","createdAt"]),
   aiGlobal: defineTable({
     day: v.string(),
     count: v.number(),
