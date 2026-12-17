@@ -91,7 +91,9 @@ export type GymDeps = {
   open?: (panel: string) => void
 }
 export type AiQuota = { used: number; limit: number; rank: string; admin?: boolean; next: { xp: number; limit: number; rank: string } | null }
-export type GymHandle = { destroy: () => void; setState: (p: Partial<GymProgress>) => void; refresh: () => void; reset: () => void; resumePractice: (target: LoginTarget) => void; startPlacement: () => void; getState: () => GymProgress; patch: (p: Partial<GymProgress>) => void }
+export type StudyStep = { key: string; title: string; detail: string; kind: string; minutes: number; done: boolean; available: boolean }
+export type StudyPlan = { purpose: string; goal: number; world: string; level: string; steps: StudyStep[] }
+export type GymHandle = { getStudyPlan: () => StudyPlan; startStudyStep: (key: string) => void; destroy: () => void; setState: (p: Partial<GymProgress>) => void; refresh: () => void; reset: () => void; resumePractice: (target: LoginTarget) => void; startPlacement: () => void; getState: () => GymProgress; patch: (p: Partial<GymProgress>) => void }
 
 // Bolha: the mascot, a speech bubble wearing a headset.
 export const MASCOT = '<svg class="mascot" viewBox="0 0 120 120" aria-hidden="true"><path d="M14 46a46 40 0 0 1 92 0" fill="none" stroke="#1B2A5A" stroke-width="6" stroke-linecap="round"/><path d="M24 30h72a16 16 0 0 1 16 16v34a16 16 0 0 1-16 16H58l-20 16V96H24A16 16 0 0 1 8 80V46a16 16 0 0 1 16-16z" fill="#FFC93C" stroke="#1B2A5A" stroke-width="5" stroke-linejoin="round"/><rect x="4" y="46" width="14" height="26" rx="7" fill="#6684E6" stroke="#1B2A5A" stroke-width="4"/><rect x="102" y="46" width="14" height="26" rx="7" fill="#6684E6" stroke="#1B2A5A" stroke-width="4"/><circle cx="45" cy="58" r="7" fill="#1B2A5A"/><circle cx="75" cy="58" r="7" fill="#1B2A5A"/><circle cx="47.5" cy="55.5" r="2.4" fill="#fff"/><circle cx="77.5" cy="55.5" r="2.4" fill="#fff"/><circle cx="34" cy="71" r="5" fill="#FF8FA3" opacity=".8"/><circle cx="86" cy="71" r="5" fill="#FF8FA3" opacity=".8"/><path d="M50 72q10 10 20 0" fill="none" stroke="#1B2A5A" stroke-width="5" stroke-linecap="round"/></svg>';
@@ -605,7 +607,7 @@ function finish(){
   $('#bar').style.width='100%';
   $('#sbody').innerHTML='<div class="end">'+MASCOT+pushAsk()+'<div class="stars">'+[1,2,3].map(i=>i<=st?'<i>'+ic('star:f')+'</i>':ic('star:f')).join('')+'</div><p class="big">'+esc(u.t)+' feito!</p><div class="kv"><div><b>'+sess.right+'/'+sess.total+'</b>de primeira</div><div><b>+'+gain+'</b>xp</div></div>'+rewardsHtml(r)+'<p class="note">Agora use essas frases numa conversa de verdade com a IA.</p></div>';
   const fb=$('#fb');fb.className='fb';
-  fb.innerHTML='<button class="btn" id="tochat">Praticar conversa</button><button class="btn alt" id="back">Voltar pra trilha</button>'+sessionShareButton();
+  fb.innerHTML='<button class="btn" id="tochat">Praticar conversa</button><button class="btn alt" id="back">Voltar pra trilha</button>'+(deps.open?'<button class="btn alt" id="studyplan">Meu plano · próxima atividade</button>':'')+sessionShareButton();
   sess.over=true;
 }
 
@@ -690,7 +692,7 @@ function closeSession(fromHistory){
 }
 
 $('#sess').addEventListener('click',e=>{
-  const b=e.target.closest('button');if(!b)return;if(b.dataset.login){deps.login();return}if(journey.active){journey.click(b);return}if(workout){workoutClick(b);return}if(emo){emoClick(b);return}if(tm){tmClick(b);return}if(xw){xwClick(b);return}if(rev){revClick(b);return}if(les){lessonClick(b);return}if(!sess)return;
+  const b=e.target.closest('button');if(!b)return;if(b.id==='studyplan'&&deps.open){closeSession();deps.open('help');return}if(b.dataset.login){deps.login();return}if(journey.active){journey.click(b);return}if(workout){workoutClick(b);return}if(emo){emoClick(b);return}if(tm){tmClick(b);return}if(xw){xwClick(b);return}if(rev){revClick(b);return}if(les){lessonClick(b);return}if(!sess)return;
   if(b.id==='quit'||b.id==='back'){closeSession();return}
   if(b.id==='tochat'){closeSession();showTab('chat');return}
   if(b.dataset.act==='say'){speak(sess.cur.en);return}
@@ -714,7 +716,7 @@ $('#sess').addEventListener('click',e=>{
 const sayable=t=>t.split(' = ')[0].replace('→',',');
 function renderLearn(){
   updateHeader();
-  $('#v-learn').innerHTML=journey.catalogHtml()+todayHtml()+reviewHtml()+
+  $('#v-learn').innerHTML=(deps.open?'<section class="card"><h2>Meu plano de estudos</h2><p>Não sabe por onde começar? Monte seu plano e siga uma atividade por vez.</p><button class="btn" data-panel="help">Abrir plano de estudos</button></section>':'')+journey.catalogHtml()+todayHtml()+reviewHtml()+
    LEVELS.map((V,lv)=>{
      const ls=LESSONS.map((x,i)=>[x,i]).filter(([x])=>x.lv===lv),us=UNITS.map((x,i)=>[x,i]).filter(([x])=>x.lv===lv),isOpen=lvOpen(lv);
      const tiles=worldTiles(lv),dn=tiles.filter(t=>tileDone(t)).length;
@@ -885,7 +887,7 @@ function finishBoard(){
     '</div>' : '';
   $('#sbody').innerHTML='<div class="end">'+(B?'<div class="bossend'+(pass?' down':'')+'">'+B.av+'</div><p class="bossline">'+esc(B.name)+': “'+esc(pass?B.win:B.lose)+'”</p>':MASCOT)+pushAsk()+'<p class="big">'+title+'</p><div class="kv"><div><b>'+les.right+'/'+n+'</b>certas (precisa '+b.need+')</div><div><b>+'+gain+'</b>xp</div></div>'+learned+rewardsHtml(r,!pass)+'<p class="note">'+esc(note)+'</p></div>';
   const certBtn=pass&&b.kind==='chefe'&&!LEVELS[b.w].free&&deps.open?'<button class="btn alt" data-panel="cert:'+b.w+'">'+ic('certificate')+' Emitir certificado</button>':'';
-  const fb=$('#fb');fb.className='fb';fb.innerHTML='<button class="btn" id="back">Voltar ao tabuleiro</button>'+certBtn+sessionShareButton();
+  const fb=$('#fb');fb.className='fb';fb.innerHTML='<button class="btn" id="back">Voltar ao tabuleiro</button>'+certBtn+(deps.open?'<button class="btn alt" id="studyplan">Meu plano · próxima atividade</button>':'')+sessionShareButton();
 }
 function finishLesson(){
   if(les.board){finishBoard();return}
@@ -907,7 +909,7 @@ function finishLesson(){
   $('#sbody').innerHTML='<div class="end">'+MASCOT+pushAsk()+'<div class="stars">'+[1,2,3].map(i=>i<=st?'<i>'+ic('star:f')+'</i>':ic('star:f')).join('')+'</div><p class="big">Aula feita: '+esc(L.t)+'!</p><div class="kv"><div><b>'+les.right+'/'+L.q.length+'</b>exercícios certos</div><div><b>+'+gain+'</b>xp</div></div>'+rewardsHtml(r)+'</div>';
   const fb=$('#fb');fb.className='fb';
   const nl=les.li+1;
-  fb.innerHTML='<button class="btn" id="back">Voltar ao tabuleiro</button><button class="btn alt" id="tochat">Praticar conversa</button>'+sessionShareButton();
+  fb.innerHTML='<button class="btn" id="back">Voltar ao tabuleiro</button><button class="btn alt" id="tochat">Praticar conversa</button>'+(deps.open?'<button class="btn alt" id="studyplan">Meu plano · próxima atividade</button>':'')+sessionShareButton();
   const mission=missionById(LESSON_MISSIONS[L.id]);
   if(mission&&mission.minLevel<=openLv())fb.insertAdjacentHTML('beforeend','<button class="btn alt" data-journey-start="'+mission.id+'">Aplicar: '+esc(mission.title)+'</button>');
 }
@@ -1323,6 +1325,30 @@ const FAMILY={start:'v',aula:'v',sprint:'v',chefe:'v',treino:'b',quiz:'b',rev:'b
 const curIndex=tiles=>{const i=tiles.findIndex(t=>t.k!=='start'&&!tileDone(t));return i<0?tiles.length:i};
 function canPlayTile(tile, tiles=worldTiles(tile.w)) {
   return lvOpen(tile.w) && tile.k!=='start' && (tileDone(tile) || tile.i===curIndex(tiles));
+}
+// The guide follows the same board order and unlock rules as the regular game.
+function studyWorld() {
+  const travel = LEVELS.findIndex(l => l.free);
+  return purposeOf(S.purpose) === 'travel' && travel >= 0 ? travel : openLv();
+}
+function getStudyPlan(): StudyPlan {
+  const w = studyWorld(), tiles = worldTiles(w);
+  const minutes = { aula: 5, treino: 4, bau: 1, quiz: 1, sprint: 2, rev: 2, chefe: 4 };
+  return {
+    purpose: purposeOf(S.purpose), goal: S.goal, world: WORLD[w], level: LEVELS[w].tag,
+    steps: tiles.filter(t => t.k !== 'start').map(t => {
+      const info = tileInfo(t);
+      return {key:t.key,title:info.title,detail:info.sub || info.desc || '',kind:t.k,minutes:minutes[t.k] || 2,done:tileDone(t),available:canPlayTile(t,tiles) && !(t.k === 'bau' && tileDone(t))};
+    })
+  };
+}
+function startStudyStep(key: string) {
+  const w=studyWorld(), tiles=worldTiles(w), tile=tiles.find(t=>t.key===key);
+  if(!tile || !canPlayTile(tile,tiles) || tileDone(tile)) return;
+  showTab('board'); boardW=w; boardSel=tile.i; renderBoard();
+  playTile(tile);
+  // A chest is a required board step, not a lesson session; return to the guide immediately.
+  if(tile.k==='bau' && deps.open) deps.open('help');
 }
 function canStartPractice(activity, kind) {
   if (!activity || !lvOpen(activity.lv)) return false;
@@ -1886,6 +1912,7 @@ function renderBoard(){
   const next = startedTrail || S.board[workoutId] ? nextTiles[curIndex(nextTiles)] : null;
   const remaining = practiceAccess() === 'guest' ? guestRemaining(readGuestPractice()) : null;
   $('#v-board').innerHTML = `<div class="practice-heading"><h1 tabindex="-1">Seu treino</h1>${rankHud()}</div>
+    ${deps.open ? `<section class="conversation-card rehearsal-entry"><div><h2>Precisa de um caminho?</h2><p>Monte seu plano de aulas e continue de onde parou.</p></div><button class="btn" data-panel="help">Ajuda · Meu plano</button></section>` : ''}
     <div class="practice-grid">
       ${todayCard(workoutId, next, remaining)}
       <section class="world-panel${mapOpen ? ' expanded' : ''}" aria-labelledby="world-name">
@@ -2292,7 +2319,7 @@ function renderMe(){
   const week=[],td=new Date(),wd=td.getDay();for(let k=0;k<7;k++){const x=new Date(td.getFullYear(),td.getMonth(),td.getDate()-wd+k),ds=dayStr(x);week.push('<span class="wd'+(S.days.includes(ds)?' on':'')+(k===wd?' now':'')+(k>wd?' future':'')+'" title="'+x.toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'numeric'})+'"><i>'+'DSTQQSS'[k]+'</i></span>')}
   $('#v-me').innerHTML=
    '<section class="rankcard"><small>Sua patente</small><h1>'+esc(r.name)+'</h1><div class="prog"><i style="width:'+(r.pct*100)+'%"></i></div><p>'+(r.next?'<b>'+S.xp+'</b> xp · faltam <b>'+(r.next-S.xp)+'</b> para '+esc(r.nextName):'<b>'+S.xp+'</b> xp · topo da carreira!')+'</p></section>'+
-   profileShareHtml()+(deps.open?'<div class="hub">'+[['league','trophy','Liga semanal'],['report','chart-bar','Relatório da semana'],['invite','gift','Convide e ganhe'],['certs','certificate','Certificados'],['interview','microphone','Entrevista'],['tools','writing','Corretor'],['rehearsal','message-circle','Ensaiar reunião'],['plans','sparkles','Planos e IA']].map(([k,e,t])=>'<button class="hubbtn" data-panel="'+k+'"><span>'+ic(e)+'</span>'+t+'</button>').join('')+'</div>':'')+'<div class="mecols">'+
+   profileShareHtml()+(deps.open?'<div class="hub">'+[['help','school','Ajuda e plano de estudos'],['league','trophy','Liga semanal'],['report','chart-bar','Relatório da semana'],['invite','gift','Convide e ganhe'],['certs','certificate','Certificados'],['interview','microphone','Entrevista'],['tools','writing','Corretor'],['rehearsal','message-circle','Ensaiar reunião'],['plans','sparkles','Planos e IA']].map(([k,e,t])=>'<button class="hubbtn" data-panel="'+k+'"><span>'+ic(e)+'</span>'+t+'</button>').join('')+'</div>':'')+'<div class="mecols">'+
    '<section class="mecard"><h3>'+ic('flame:f')+' Ofensiva</h3><p class="bign">'+st+'<span> '+(st===1?'dia':'dias')+'</span></p><div class="week">'+week.join('')+'</div>'+
      '<ul class="perks"><li><span>Bônus de XP agora</span><b>'+(mu>1?pct(mu):'nenhum')+'</b></li>'+(nm?'<li><span>Com '+nm[0]+' dias</span><b>'+pct(nm[1])+'</b></li>':'')+
      '<li><span>Proteções '+ic('shield-check')+'</span><b>'+S.freezes+'/'+MAX_FREEZES+'</b></li>'+(ms?'<li><span>Próximo marco: '+ms+' dias</span><b>+'+ms*5+' xp</b></li>':'')+'</ul>'+
@@ -2329,6 +2356,8 @@ acctLabel();
 return {
   destroy(){journey.destroy();rootEvents.abort();achievementShare.destroy();clearTimeout(workoutRefreshTimer);window.removeEventListener('popstate',onPop);document.removeEventListener('visibilitychange',onVis);deviceTheme.removeEventListener('change',paintTheme);try{if(tbObs)tbObs.disconnect()}catch(e){}interruptChat();chat=null;try{if(dict)dict.stop()}catch(e){}root.innerHTML=''},
   resumePractice,
+  getStudyPlan,
+  startStudyStep,
   startPlacement,
   getState(){return JSON.parse(JSON.stringify(S))},
   patch(p){Object.assign(S,p||{});save();renderBoard();renderLearn();renderHome();if(!$('#v-me').classList.contains('hidden'))renderMe()},

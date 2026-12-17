@@ -10,6 +10,7 @@ export const APP_TABS = {
 
 export const APP_PANELS: Readonly<Record<string, string>> = {
   interview: '/app/entrevista',
+  help: '/app/ajuda',
   tools: '/app/corretor',
   rehearsal: '/app/ensaio',
   plans: '/app/planos',
