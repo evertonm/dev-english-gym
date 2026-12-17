@@ -427,7 +427,7 @@ export default function App() {
       },
       quota: () => {
         const q = live.current.quota
-        return q ? { used: q.used, limit: q.limit, rank: q.rank, next: q.next, admin: q.admin } : null
+        return q ? { used: q.used, limit: q.limit, monthlyUsed:q.monthlyUsed, monthlyLimit:q.monthlyLimit, rank: q.rank, next: q.next, admin: q.admin } : null
       },
       open: (name) => openPanel(name),
       track: (name, props) => {
@@ -471,7 +471,7 @@ export default function App() {
 
   // Show the review card as soon as the due list changes.
   const dueCount = due.length
-  const quotaKey = quota ? `${quota.used}/${quota.limit}/${quota.admin}` : ''
+  const quotaKey = quota ? `${quota.used}/${quota.limit}/${quota.admin}/${quota.monthlyUsed}` : ''
   useEffect(() => {
     gymRef.current?.refresh()
   }, [dueCount, quotaKey, initials, isAuthenticated, isLoading, conversationAccount])

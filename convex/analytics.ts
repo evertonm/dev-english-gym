@@ -9,7 +9,8 @@ import { brasiliaDay as brDay, isWorkoutId, summarizeWorkout, WORKOUT_EVENTS, wo
 import { GUEST_LIMIT_SEEN, GUEST_LIMIT_SIGNED_IN, guestMetricEvents, summarizeGuestLimit } from "../shared/guest-metrics"
 import { missionById } from '../shared/learning'
 
-const GLOBAL_AI_CAP = Number(process.env.AI_GLOBAL_DAILY_LIMIT ?? 450)
+const configuredGlobal = Number(process.env.AI_GLOBAL_DAILY_LIMIT ?? 450)
+const GLOBAL_AI_CAP = Number.isSafeInteger(configuredGlobal) && configuredGlobal > 0 ? configuredGlobal : 450
 
 // First-party usage metrics (no cookies, no third parties). Devices are a random id kept in the browser.
 const NAMES = new Set(["open", "lesson_done", "unit_done", "board_done", "dice", "chest", "signup", "ai_call", "ai_limit", "stt", "onboard", "placement", "ref_share", "cert_share", "tool_open", GUEST_LIMIT_SEEN, GUEST_LIMIT_SIGNED_IN, ...Object.values(WORKOUT_EVENTS)])
@@ -154,6 +155,10 @@ export const dashboard = query({
     }
 
     // AI today (server day = UTC, same as the limits)
+    const usage=await ctx.db.query('aiUsage').withIndex('by_day',q=>q.gte('day',dayOffset(utcDay(),-29))).order('desc').take(2000)
+    const grouped=new Map<Id<'users'>,{count:number;input:number;output:number;cost:number;measured:number;stt:number}>()
+    for(const u of usage){const r=grouped.get(u.userId)??{count:0,input:0,output:0,cost:0,measured:0,stt:0};r.count+=u.count;r.input+=u.inputTokens??0;r.output+=u.outputTokens??0;r.cost+=u.textCostMicros??0;r.measured+=u.measuredCalls??0;r.stt+=u.stt??0;grouped.set(u.userId,r)}
+    const aiCosts=await Promise.all([...grouped].sort((a,b)=>b[1].cost-a[1].cost).slice(0,100).map(async([id,r])=>({id,email:(await ctx.db.get(id))?.email??'Conta removida',...r})))
     const g = await ctx.db.query("aiGlobal").withIndex("by_day", (q) => q.eq("day", utcDay())).unique()
 
     const recent = [...users]
@@ -176,6 +181,8 @@ export const dashboard = query({
 
     return {
       today,
+      aiCosts,
+      aiCostTotal: [...grouped.values()].reduce((s,r)=>s+r.cost,0),
       totals: {
         users: users.length,
         new7: users.filter((u) => brDay(u._creationTime) >= weekAgo).length,

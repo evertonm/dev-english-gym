@@ -2,10 +2,10 @@ export type StripeSubscription = { stripeSubscriptionId: string; userId?: string
 export type StripeInvoice = { stripeInvoiceId?: string; stripeSubscriptionId?: string; status: string; amountDue: number; amountPaid: number; created: number; paidThrough?: number }
 export type BillingSubscription = { status: string; activeUntil: number | null; periodEnd: number; cancelAtPeriodEnd: boolean; paid: boolean }
 export type BillingPrice = { amount: number; currency: string; interval: 'month'; intervalCount: number }
-export const PREMIUM_OFFER = { amount: 1499, currency: 'brl', interval: 'month' as const, intervalCount: 1, dailyLimit: 50 }
+export const PREMIUM_OFFER = { amount: 1499, currency: 'brl', interval: 'month' as const, intervalCount: 1, dailyLimit: 150, monthlyLimit: 1500 }
 export type BillingStatus = {
   checkoutAvailable: boolean; configured: boolean; testMode: boolean; interested: boolean
-  price: BillingPrice | null; subscription: BillingSubscription | null; canManage: boolean; dailyLimit: number
+  price: BillingPrice | null; subscription: BillingSubscription | null; canManage: boolean; dailyLimit: number; monthlyLimit?: number
 }
 
 const TERMINAL = new Set(['canceled', 'incomplete_expired'])

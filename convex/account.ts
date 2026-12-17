@@ -5,6 +5,9 @@ import type { Id } from './_generated/dataModel'
 import { components } from './_generated/api'
 import { v } from 'convex/values'
 import { logEvent } from './analytics'
+import { encrypt, decrypt } from './crypto'
+import { isAdmin } from './admin'
+import type { QueryCtx } from './_generated/server'
 
 export const premiumStatus = query({
   args: {},
@@ -58,6 +61,7 @@ export const eraseAccountData = internalMutation({
 })
 
 async function eraseUser(ctx: MutationCtx, userId: Id<'users'>) {
+    for(const t of await ctx.db.query('supportTickets').withIndex('by_user',q=>q.eq('userId',userId)).collect()) await ctx.db.delete(t._id)
     for (const row of await ctx.db.query('billingPeriods').withIndex('by_user', q => q.eq('userId', userId)).collect()) await ctx.db.delete(row._id)
     for (const row of await ctx.db.query('billingAttempts').withIndex('by_user', q => q.eq('userId', userId)).collect()) await ctx.db.delete(row._id)
     for (const p of await ctx.db.query("progress").withIndex("by_user", (q) => q.eq("userId", userId)).collect())
@@ -91,3 +95,58 @@ async function eraseUser(ctx: MutationCtx, userId: Id<'users'>) {
     await ctx.db.delete(userId)
     return { ok: true as const }
 }
+
+const SUPPORT_SUBJECTS = ['refund','cancel','charge','payment','other']
+const supportStatus = v.union(v.literal('open'),v.literal('review'),v.literal('closed'))
+// Until password email verification is deployed, sensitive support data requires
+// a verified administrator without an unverified password sign-in path.
+async function supportAdmin(ctx: Pick<QueryCtx,'db'>,id: Id<'users'>|null) {
+  if(!id || !await isAdmin(ctx,id)) return false
+  if(!(await ctx.db.get(id))?.emailVerificationTime) return false
+  const accounts=await ctx.db.query('authAccounts').withIndex('userIdAndProvider',q=>q.eq('userId',id)).collect()
+  return accounts.length>0 && !accounts.some(a=>a.provider==='password')
+}
+export const submitPaymentSupport = mutation({
+  args:{email:v.string(),phone:v.string(),subject:v.string(),message:v.string()},
+  handler:async(ctx,args)=>{
+    const id=await getAuthUserId(ctx)
+    if(!id||!await ctx.db.get(id))throw new Error('UNAUTHENTICATED')
+    const email=args.email.trim().toLowerCase(),phone=args.phone.trim(),message=args.message.trim()
+    if(email.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||phone.length>30||(phone&&!/^[+\d\s().-]{8,30}$/.test(phone))||!SUPPORT_SUBJECTS.includes(args.subject)||message.length>2000||message.length<1)throw new Error('INVALID')
+    const recent=await ctx.db.query('supportTickets').withIndex('by_user',q=>q.eq('userId',id)).order('desc').take(6)
+    const now=Date.now()
+    if(recent.filter(t=>t.createdAt>now-86400000).length>=5)throw new Error('RATE_LIMIT')
+    const ticket=await ctx.db.insert('supportTickets',{userId:id,email:await encrypt(email),phone:await encrypt(phone),subject:args.subject,message:await encrypt(message),status:'open',createdAt:now,updatedAt:now})
+    return {id:ticket,createdAt:now}
+  }
+})
+async function decodeTicket<T extends {email:string;phone:string;message:string;reply?:string}>(t:T) {
+  return {...t,email:await decrypt(t.email),phone:await decrypt(t.phone),message:await decrypt(t.message),reply:t.reply?await decrypt(t.reply):undefined}
+}
+export const myPaymentSupport = query({
+  args:{},
+  handler:async ctx=>{
+    const id=await getAuthUserId(ctx)
+    if(!id)return []
+    const rows=await ctx.db.query('supportTickets').withIndex('by_user',q=>q.eq('userId',id)).order('desc').take(30)
+    return await Promise.all(rows.map(decodeTicket))
+  }
+})
+export const adminPaymentSupport = query({
+  args:{status:supportStatus},
+  handler:async(ctx,{status})=>{
+    if(!await supportAdmin(ctx,await getAuthUserId(ctx)))return null
+    const rows=await ctx.db.query('supportTickets').withIndex('by_status',q=>q.eq('status',status)).order('asc').take(50)
+    return await Promise.all(rows.map(decodeTicket))
+  }
+})
+export const updatePaymentSupport = mutation({
+  args:{id:v.id('supportTickets'),status:supportStatus,reply:v.string()},
+  handler:async(ctx,args)=>{
+    if(!await supportAdmin(ctx,await getAuthUserId(ctx)))throw new Error('UNAUTHORIZED')
+    const ticket=await ctx.db.get(args.id)
+    if(!ticket||args.reply.length>3000)throw new Error('INVALID')
+    await ctx.db.patch(ticket._id,{status:args.status,reply:args.reply.trim()?await encrypt(args.reply.trim()):undefined,updatedAt:Date.now()})
+    return true
+  }
+})

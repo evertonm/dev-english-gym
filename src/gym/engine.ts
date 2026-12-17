@@ -91,7 +91,7 @@ export type GymDeps = {
   track: (name: string, props?: string) => void
   open?: (panel: string) => void
 }
-export type AiQuota = { used: number; limit: number; rank: string; admin?: boolean; next: { xp: number; limit: number; rank: string } | null }
+export type AiQuota = { used: number; limit: number; monthlyUsed?:number|null; monthlyLimit?:number|null; rank: string; admin?: boolean; next: { xp: number; limit: number; rank: string } | null }
 export type StudyStep = { key: string; title: string; detail: string; kind: string; minutes: number; done: boolean; available: boolean }
 export type StudyPlan = { purpose: string; goal: number; world: string; level: string; steps: StudyStep[] }
 export type GymHandle = { getStudyPlan: () => StudyPlan; startStudyStep: (key: string) => void; destroy: () => void; setState: (p: Partial<GymProgress>) => void; refresh: () => void; reset: () => void; resumePractice: (target: LoginTarget) => void; startPlacement: () => void; getState: () => GymProgress; patch: (p: Partial<GymProgress>) => void }
@@ -488,7 +488,7 @@ if(dict){try{
   dict.onState(({state})=>{listening=state==='listening';if(les)speakState()});
 }catch(e){dict=null}}
 const aiErr=c=>{
-  if(c==='LIMIT'){const q=deps.quota();return 'Você usou suas '+(q?q.limit:'')+' mensagens de hoje com a IA. Volte amanhã!'+(q&&q.next?' Chegando a '+q.next.rank+', o limite sobe para '+q.next.limit+'.':'')}
+  if(c==='LIMIT'){const q=deps.quota();if(q?.monthlyLimit&&q.monthlyUsed>=q.monthlyLimit)return 'Você atingiu sua franquia mensal de IA. Ela é renovada no próximo mês-calendário.';return 'Você usou suas '+(q?q.limit:'')+' mensagens de hoje com a IA. Volte amanhã!'+(q&&q.next?' Chegando a '+q.next.rank+', o limite sobe para '+q.next.limit+'.':'')}
   if(c==='BUSY')return 'A IA atingiu o limite do app por hoje. Volte amanhã!';
   if(c==='LOCKED')return 'Essa situação é liberada por patente. Junte mais XP para conversar nela.';
   if(c==='UNAUTHENTICATED')return 'Entre na sua conta para usar a IA.';
@@ -498,7 +498,7 @@ const rankForXp=xp=>{let n=RANKS[0][1];RANKS.forEach(r=>{if(xp>=r[0])n=r[1]});re
 function quotaHtml(){
   const q=deps.quota();if(!q||!deps.isAuthed())return '';
   if(q.admin)return '<p class="quota"><span>'+ic('message-circle')+' <b>Ilimitado</b> · conta admin ('+q.used+' hoje)</span></p>';
-  const left=Math.max(0,q.limit-q.used);
+  const left=Math.max(0,Math.min(q.limit-q.used,q.monthlyLimit==null?Infinity:q.monthlyLimit-(q.monthlyUsed||0)));
   return '<p class="quota'+(left===0?' out':'')+'"><span>'+ic('message-circle')+' <b>'+left+'</b> de '+q.limit+' mensagens hoje</span>'+(q.next?'<span class="s">'+esc(q.next.rank)+' libera '+q.next.limit+'</span>':'')+(deps.open?'<button class="linkbtn" data-panel="plans">Planos e uso</button>':'')+'</p>';
 }
 

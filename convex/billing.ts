@@ -62,7 +62,7 @@ export const status = query({
       checkoutAvailable: configured && valid && process.env.STRIPE_CHECKOUT_ENABLED === 'true',
       price: valid && catalog ? { amount: catalog.amount, currency: catalog.currency, interval: 'month', intervalCount: catalog.intervalCount } : null,
       subscription: billing?.access ?? null,
-      canManage: !!(customer && !customer.deleted && process.env.STRIPE_SECRET_KEY), dailyLimit: premiumDailyLimit(),
+      canManage: !!(customer && !customer.deleted && process.env.STRIPE_SECRET_KEY), dailyLimit: premiumDailyLimit(), monthlyLimit: PREMIUM_OFFER.monthlyLimit,
     }
   },
 })
