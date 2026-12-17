@@ -39,7 +39,9 @@ export const state = mutation({
   handler: async (ctx, { endpoint, last, streak }) => {
     const ex = await ctx.db.query("pushSubs").withIndex("by_endpoint", (q) => q.eq("endpoint", endpoint)).first()
     if (!ex) return
-    const userId = (await getAuthUserId(ctx)) ?? ex.userId
+    const current = await getAuthUserId(ctx)
+    if(ex.userId && ex.userId !== current) return
+    const userId = current ?? undefined
     await ctx.db.patch(ex._id, { last: last.slice(0, 10), streak: Math.max(0, Math.min(10000, Math.floor(streak))), userId })
   },
 })
