@@ -245,6 +245,7 @@ async function callOpenAI(key: string, system: string, messages: Msg[], ms: numb
       body: JSON.stringify({
         model: OPENAI_MODEL,
         messages: [{ role: "system", content: system }, ...messages.map((m) => ({ role: m.role, content: m.content }))],
+        store: false,
         response_format: { type: "json_object" },
         max_completion_tokens: maxTokens,
         temperature: 0.7,
@@ -272,6 +273,8 @@ async function runLlm(system: string, messages: Msg[], maxTokens = 400): Promise
     const text = await callOpenAI(openaiKey, system, messages, 12_000 + (maxTokens - 400) * 10, maxTokens)
     if (text) return text
   }
+  // Fail closed: no transfer to Gemini until paid-tier privacy and international-transfer safeguards are verified.
+  if (process.env.GEMINI_PRIVACY_APPROVED !== "true") throw new Error("AI temporarily unavailable")
   const key = process.env.GEMINI_API_KEY
   if (!key) throw new Error("No AI provider available")
   // Gemini backup: main model, then its fallback, then both again after a short pause.
@@ -347,7 +350,7 @@ export const chat = action({
         return { ok: true, text }
       }
     } catch (e) {
-      console.error(e)
+      console.warn('AI request failed')
     }
     await ctx.runMutation(internal.ai.refund, { userId: g.userId })
     return { ok: false, code: "ERROR" }
@@ -405,7 +408,7 @@ export const correct = action({
       const out = await runLlm(system, [{ role: "user", content: text }])
       if (out) return { ok: true, text: out }
     } catch (e) {
-      console.error(e)
+      console.warn('AI request failed')
     }
     await ctx.runMutation(internal.ai.refund, { userId: g.userId })
     return { ok: false, code: "ERROR" }
@@ -514,7 +517,7 @@ export const transcribe = action({
       const data = (await res.json()) as { text?: string }
       return { ok: true, text: (data.text ?? "").trim() }
     } catch (e) {
-      console.error(e)
+      console.warn('AI request failed')
       return { ok: false, code: "ERROR" }
     }
   },
@@ -601,7 +604,7 @@ export const interview = action({
       const text = await runLlm(system, messages, L.tokens + 200)
       if (text) return { ok: true, text }
     } catch (e) {
-      console.error(e)
+      console.warn('AI request failed')
     }
     await ctx.runMutation(internal.ai.refund, { userId: g.userId })
     return { ok: false, code: "ERROR" }
@@ -642,7 +645,7 @@ export const interviewReport = action({
         return { ok: true, text }
       }
     } catch (e) {
-      console.error(e)
+      console.warn('AI request failed')
     }
     await ctx.runMutation(internal.ai.refund, { userId: g.userId })
     return { ok: false, code: "ERROR" }
@@ -703,7 +706,7 @@ export const polish = action({
         return { ok: true, text: out }
       }
     } catch (e) {
-      console.error(e)
+      console.warn('AI request failed')
     }
     await ctx.runMutation(internal.ai.refund, { userId: g.userId })
     return { ok: false, code: "ERROR" }
