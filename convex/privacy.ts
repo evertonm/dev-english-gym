@@ -70,7 +70,7 @@ export const exportAccount = query({
   }
 })
 export const exportPage = query({
-  args:{ kind:v.union(v.literal("mistakes"),v.literal("interviews"),v.literal("events"),v.literal("usage"),v.literal("league"),v.literal("certificates"),v.literal("billing"),v.literal("push")), paginationOpts:paginationOptsValidator },
+  args:{ kind:v.union(v.literal("mistakes"),v.literal("interviews"),v.literal("events"),v.literal("usage"),v.literal("league"),v.literal("certificates"),v.literal("billing"),v.literal("push"),v.literal("support")), paginationOpts:paginationOptsValidator },
   handler:async(ctx,{kind,paginationOpts})=>{
     const id=await getAuthUserId(ctx)
     if(!id) throw new Error("UNAUTHENTICATED")
@@ -84,6 +84,7 @@ export const exportPage = query({
     if(kind==="usage") return await ctx.db.query("aiUsage").withIndex("by_user_day",q=>q.eq("userId",id)).paginate(opts)
     if(kind==="league") return await ctx.db.query("league").withIndex("by_user_week",q=>q.eq("userId",id)).paginate(opts)
     if(kind==="certificates") return await ctx.db.query("certificates").withIndex("by_user",q=>q.eq("userId",id)).paginate(opts)
+    if(kind==="support"){const r=await ctx.db.query("supportTickets").withIndex("by_user",q=>q.eq("userId",id)).paginate(opts);return {...r,page:await Promise.all(r.page.map(async t=>({...t,email:await decrypt(t.email),phone:await decrypt(t.phone),message:await decrypt(t.message),reply:t.reply?await decrypt(t.reply):undefined})))}}
     if(kind==="billing") return await ctx.db.query("billingPeriods").withIndex("by_user",q=>q.eq("userId",id)).paginate(opts)
     const r=await ctx.db.query("pushSubs").withIndex("by_user",q=>q.eq("userId",id)).paginate(opts)
     return {...r,page:r.page.map(s=>({hour:s.hour,tz:s.tz,last:s.last,lastSent:s.lastSent,createdAt:s._creationTime}))}
