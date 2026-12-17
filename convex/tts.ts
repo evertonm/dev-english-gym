@@ -1,10 +1,10 @@
 import { v } from "convex/values"
-import { action, internalMutation, internalQuery } from "./_generated/server"
+import { action, internalMutation } from "./_generated/server"
 import { internal } from "./_generated/api"
 import { utcDay } from "./perks"
 
 // Natural voice for lesson narration and English sentences (OpenAI text-to-speech).
-// Every distinct text is generated once and cached in Convex file storage, so repeated plays are free.
+// Generated audio is returned directly to the client; no persistent cache of arbitrary text.
 // New generations are capped per day for the whole app to keep cost predictable.
 const TTS_MODEL = process.env.OPENAI_TTS_MODEL || "gpt-4o-mini-tts"
 const DAILY_NEW = Number(process.env.TTS_DAILY_NEW ?? 400)
@@ -25,19 +25,6 @@ const VOICES = {
   },
 } as const
 
-async function sha256(text: string): Promise<string> {
-  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text))
-  return Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, "0")).join("")
-}
-
-export const lookup = internalQuery({
-  args: { hash: v.string() },
-  handler: async (ctx, { hash }) => {
-    const row = await ctx.db.query("ttsCache").withIndex("by_hash", (q) => q.eq("hash", hash)).first()
-    return row ? await ctx.storage.getUrl(row.storageId) : null
-  },
-})
-
 // Reserves one new generation for today; false when the daily cap is reached.
 export const reserve = internalMutation({
   args: {},
@@ -51,28 +38,12 @@ export const reserve = internalMutation({
   },
 })
 
-export const save = internalMutation({
-  args: { hash: v.string(), storageId: v.id("_storage") },
-  handler: async (ctx, { hash, storageId }) => {
-    const dup = await ctx.db.query("ttsCache").withIndex("by_hash", (q) => q.eq("hash", hash)).first()
-    if (dup) {
-      await ctx.storage.delete(storageId)
-      return await ctx.storage.getUrl(dup.storageId)
-    }
-    await ctx.db.insert("ttsCache", { hash, storageId, ts: Date.now() })
-    return await ctx.storage.getUrl(storageId)
-  },
-})
-
 export const speak = action({
   args: { text: v.string(), lang: v.union(v.literal("pt"), v.literal("en")) },
   handler: async (ctx, { text, lang }): Promise<{ ok: true; url: string } | { ok: false; code: string }> => {
     const input = text.replace(/\s+/g, " ").trim()
     if (!input || input.length > MAX_CHARS) return { ok: false, code: "BAD_INPUT" }
     const cfg = VOICES[lang]
-    const hash = await sha256([TTS_MODEL, cfg.voice, cfg.instructions, input].join("|"))
-    const cached = await ctx.runQuery(internal.tts.lookup, { hash })
-    if (cached) return { ok: true, url: cached }
 
     const key = process.env.OPENAI_API_KEY
     if (!key) return { ok: false, code: "NO_PROVIDER" }
@@ -90,9 +61,12 @@ export const speak = action({
         console.warn(`TTS failed (${res.status})`)
         return { ok: false, code: "ERROR" }
       }
-      const storageId = await ctx.storage.store(new Blob([await res.arrayBuffer()], { type: "audio/mpeg" }))
-      const url = await ctx.runMutation(internal.tts.save, { hash, storageId })
-      return url ? { ok: true, url } : { ok: false, code: "ERROR" }
+      const bytes = new Uint8Array(await res.arrayBuffer())
+      // Stay below the Convex response-size limit; longer clips use the browser fallback.
+      if (bytes.length > 600_000) return { ok: false, code: "ERROR" }
+      let binary = ""
+      for (let i=0; i<bytes.length; i+=8192) binary += String.fromCharCode(...bytes.subarray(i,i+8192))
+      return { ok: true, url: "data:audio/mpeg;base64," + btoa(binary) }
     } catch {
       return { ok: false, code: "ERROR" }
     } finally {
