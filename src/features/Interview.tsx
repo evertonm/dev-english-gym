@@ -36,6 +36,7 @@ const STAGES: [string, string][] = [
   ['ownership', 'Autonomia e impacto'],
   ['conflict', 'Conflitos e liderança'],
   ['async', 'Comunicação escrita'],
+  ['system_design', 'System design'],
 ]
 const STAGE_PRACTICE: Record<string, string> = {
   screen: 'Prepare um resumo da sua experiência, por que a vaga faz sentido para você e sua disponibilidade de horário.',
@@ -46,6 +47,7 @@ const STAGE_PRACTICE: Record<string, string> = {
   ownership: 'Conte uma decisão que você tomou, por que escolheu esse caminho e o impacto antes/depois. Se não tiver números, descreva evidências reais.',
   conflict: 'Descreva uma discordância com seu gestor: contexto, seu posicionamento, como ouviu o outro lado, resolução e aprendizado.',
   async: 'Escreva mensagens em inglês que funcionem sem uma reunião: contexto, decisão, impacto e próximos passos, com responsáveis e prazos quando fizer sentido.',
+  system_design: 'Explique requisitos, restrições, alternativas, trade-offs e como validaria a arquitetura. Pense em voz alta e peça esclarecimentos.',
 }
 const LEVELS: [string, string][] = [
   ['0', 'A2'],
@@ -54,7 +56,7 @@ const LEVELS: [string, string][] = [
   ['3', 'C1'],
   ['4', 'C2'],
 ]
-const SCORE_NAMES: Record<string, string> = { fluency: 'Fluência', grammar: 'Gramática', vocabulary: 'Vocabulário', clarity: 'Clareza', content: 'Conteúdo' }
+const SCORE_NAMES: Record<string, string> = { fluency: 'Fluência', grammar: 'Gramática', vocabulary: 'Vocabulário', clarity: 'Clareza', content: 'Conteúdo', ownership: 'Autonomia e impacto', collaboration: 'Colaboração', async: 'Comunicação escrita', reasoning: 'Raciocínio técnico' }
 const roleName = (k: string) => ROLES.find((r) => r[0] === k)?.[1] ?? k
 const stageName = (k: string) => STAGES.find((r) => r[0] === k)?.[1] ?? k
 
@@ -333,6 +335,16 @@ export function InterviewPanel({ authed, onClose, onLogin }: { authed: boolean; 
         <p className="lbl">Etapa</p>
         <Seg label="Etapa" value={stage} options={STAGES} onChange={setStage} />
         <p className="note"><strong>Como se preparar.</strong> {STAGE_PRACTICE[stage]}</p>
+        <details className="card">
+          <summary>Checklist para entrevistas remotas</summary>
+          <div style={{ display: 'grid', gap: 8, marginTop: 12 }}>
+            {['Pesquisar a empresa, a vaga e as tecnologias solicitadas', 'Revisar habilidades técnicas e praticar explicações em voz alta', 'Preparar exemplos reais com contexto, decisão e resultado', 'Testar internet, câmera, microfone e ambiente', 'Entrar alguns minutos antes e preparar perguntas sobre o trabalho remoto'].map(item => (
+              <label key={item} style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}><input type="checkbox" /> <span>{item}</span></label>
+            ))}
+          </div>
+          <p className="note">As marcações valem apenas nesta sessão.</p>
+          <a href="https://www.howdylatam.com/pt/blog/como-mandar-bem-nas-suas-entrevistas-de-trabalho-remoto" target="_blank" rel="noopener noreferrer">Leitura complementar: Howdy</a>
+        </details>
         <p className="lbl">Seu nível</p>
         <Seg label="Nível" value={level} options={LEVELS} onChange={setLevel} />
         {stage !== 'async' && voiceToggle}
