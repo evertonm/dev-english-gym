@@ -4,6 +4,7 @@ import { api as apiRef } from '../convex/_generated/api'
 import type { FunctionReturnType } from 'convex/server'
 import type { api } from '../convex/_generated/api'
 import './admin.css'
+import { AdminPaymentSupport } from './features/PaymentSupport'
 
 type Dash = NonNullable<FunctionReturnType<typeof api.analytics.dashboard>>
 type Day = Dash['days'][number]
@@ -238,6 +239,8 @@ function Dashboard({ data, onClose }: { data: Dash; onClose: () => void }) {
       </section>
 
       <div className="adm-grid2">
+        <AdminPaymentSupport />
+        <section className="adm-card wide"><h2>Consumo de IA por conta · últimos 30 dias</h2><p className="adm-note">Custos estimados de texto GPT-4.1 mini usando tokens retornados pela API. Não inclui áudio, outros modelos, chamadas sem medição, taxas ou créditos. Até 2.000 registros diários, mais recentes primeiro.</p><p>Estimativa parcial: US$ {(data.aiCosts.reduce((s,r)=>s+r.cost,0)/1e6).toFixed(4)}</p><div className="adm-table"><table><thead><tr><th>Conta</th><th>Mensagens</th><th>Tokens entrada</th><th>Tokens saída</th><th>Chamadas precificadas</th><th>Transcrições</th><th>US$ estimado</th></tr></thead><tbody>{data.aiCosts.map(r=><tr key={r.id}><td>{r.email}</td><td>{r.count}</td><td>{r.input}</td><td>{r.output}</td><td>{r.measured}</td><td>{r.stt}</td><td>{(r.cost/1e6).toFixed(4)}</td></tr>)}</tbody></table></div></section>
         {data.guestLimit && (
           <section className="adm-card wide">
             <h2>Convite para entrar após 3 atividades</h2>
