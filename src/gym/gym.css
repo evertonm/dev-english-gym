@@ -301,8 +301,8 @@ html,body,#root{height:100%;margin:0}
 .gym .fix.wide{align-self:stretch;max-width:none}
 .gym .card .pt{margin-bottom:4px}
 
-/* Sheet */
-.gym .sheet-bg{position:fixed;inset:0;z-index:20;background:hsl(var(--ink) / .55);display:flex;align-items:flex-end;justify-content:center}
+/* Sheet: authentication, account and legal dialogs must sit above full-screen feature panels (.fx). */
+.gym .sheet-bg{position:fixed;inset:0;z-index:40;background:hsl(var(--ink) / .55);display:flex;align-items:flex-end;justify-content:center}
 .gym .sheet{width:100%;max-width:520px;max-height:100dvh;overflow-y:auto;overscroll-behavior:contain;background:hsl(var(--bg));border-radius:28px 28px 0 0;padding:22px 16px calc(22px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:12px}
 .gym .sheet-title{font-family:var(--display);font-weight:800;font-size:28px;line-height:1.05;margin:0}
 .gym .sheet-form{display:flex;flex-direction:column;gap:12px}
@@ -1337,3 +1337,5 @@ html,body,#root{height:100%;margin:0}
 .gym .learning-examples article{display:grid;gap:10px;margin-top:18px}
 .gym .learning-examples h3,.gym .learning-examples p{margin:0}
 .gym .daily-step-dot{display:grid;place-items:center;min-width:21px;height:21px;border:1px solid currentColor;border-radius:50%;font-size:11px;font-weight:900}
+
+.gym .sheet-bg.login-sheet-bg{z-index:50}
