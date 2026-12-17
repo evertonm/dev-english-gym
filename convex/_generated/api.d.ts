@@ -23,6 +23,7 @@ import type * as http from "../http.js";
 import type * as migrations from "../migrations.js";
 import type * as mistakes from "../mistakes.js";
 import type * as perks from "../perks.js";
+import type * as privacy from "../privacy.js";
 import type * as progress from "../progress.js";
 import type * as push from "../push.js";
 import type * as pushMemes from "../pushMemes.js";
@@ -52,6 +53,7 @@ declare const fullApi: ApiFromModules<{
   migrations: typeof migrations;
   mistakes: typeof mistakes;
   perks: typeof perks;
+  privacy: typeof privacy;
   progress: typeof progress;
   push: typeof push;
   pushMemes: typeof pushMemes;
