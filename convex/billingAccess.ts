@@ -6,10 +6,7 @@ export const STRIPE_API_VERSION = '2026-11-18.endive' as const
 export function premiumPriceIds() {
   return [...new Set([process.env.STRIPE_PRICE_ID, ...(process.env.STRIPE_PREMIUM_PRICE_IDS ?? '').split(',')].filter((value): value is string => !!value && /^price_[a-zA-Z0-9_]+$/.test(value)))]
 }
-export const premiumDailyLimit = () => {
-  const n = Number(process.env.AI_PREMIUM_DAILY_LIMIT ?? PREMIUM_OFFER.dailyLimit)
-  return Number.isInteger(n) && n >= 40 && n <= 1000 ? n : PREMIUM_OFFER.dailyLimit
-}
+export const premiumDailyLimit = () => PREMIUM_OFFER.dailyLimit
 export function stripeConfigured() {
   return !!(process.env.STRIPE_SECRET_KEY && process.env.STRIPE_WEBHOOK_SECRET && /^price_[a-zA-Z0-9_]+$/.test(process.env.STRIPE_PRICE_ID ?? ''))
 }
