@@ -43,21 +43,25 @@ const worlds = [
 ] as const
 
 const sections = [
+  ['#recursos', 'Recursos'],
   ['#conversacao', 'Conversação'],
   ['#trilha', 'Trilha'],
   ['#duvidas', 'Dúvidas'],
 ] as const
 
-const benefits = [
-  ['Explique o que travou sua tarefa', 'Na daily, conte o que já fez, o que está bloqueado e de que ajuda precisa.'],
-  ['Peça mudanças com clareza', 'Pratique como sugerir ajustes num PR e discordar de uma decisão sem perder o tom.'],
-  ['Conte sua parte no projeto', 'Simule uma entrevista de recrutamento ou técnica em voz ou texto e receba feedback sobre suas respostas.'],
+const features = [
+  { number:'01', tag:'SEU RITMO', title:'Plano de estudos', description:'Defina um objetivo, escolha sessões de 5, 10 ou 20 minutos e siga a próxima atividade com seu progresso sincronizado.', href:'/app/ajuda', action:'Montar meu plano' },
+  { number:'02', tag:'CARREIRA GLOBAL', title:'Entrevistas com IA', description:'Treine nove modalidades: recrutador, técnica, comportamental, CTO, carreira global, autonomia, conflitos, comunicação escrita e system design.', href:'/app/entrevista', action:'Explorar entrevistas' },
+  { number:'03', tag:'INGLÊS NO TRABALHO', title:'Conversação e ensaios', description:'Pratique dailies e situações de trabalho por voz ou texto. Ensaie uma reunião antes de encarar a conversa real.', href:'/app/ensaio', action:'Ensaiar uma conversa' },
+  { number:'04', tag:'ESCRITA PROFISSIONAL', title:'Corretor de inglês', description:'Pratique mensagens para o trabalho, revise a escrita e receba sugestões de como se expressar com mais naturalidade.', href:'/app/corretor', action:'Conhecer o corretor' },
+  { number:'05', tag:'APRENDA JOGANDO', title:'Mundos, missões e XP', description:'Avance pelos cinco mundos principais, do A2 ao C2, com aulas, desafios, revisão e certificados verificáveis ao concluir cada mundo.', href:'/app/mundos', action:'Explorar os mundos' },
+  { number:'06', tag:'PONTO DE PARTIDA', title:'Teste seu inglês', description:'Responda a 12 perguntas de inglês técnico, sem cadastro. Veja sua pontuação e as explicações de cada resposta.', href:'/teste-ingles-dev', action:'Fazer teste gratuito' },
 ] as const
 
 const steps = [
-  ['Encontre seu ponto de partida', 'Faça o teste de nível ou escolha por onde começar.'],
-  ['Treine em situações de trabalho', 'Passe por aulas curtas e atividades de inglês para reuniões, mensagens e entrevistas.'],
-  ['Enfrente o chefão do mundo', 'Mostre o que aprendeu para abrir o próximo mundo da trilha.'],
+  ['Encontre seu ponto de partida', 'Experimente o teste gratuito ou use o nivelamento do aplicativo.'],
+  ['Monte seu plano de estudos', 'Escolha seu objetivo e seu ritmo; siga a próxima aula ou atividade sugerida.'],
+  ['Pratique, revise e avance', 'Use a IA para treinar situações profissionais, revise o que aprendeu e desbloqueie novos mundos.'],
 ] as const
 
 const questions = [
@@ -66,10 +70,13 @@ const questions = [
   ['O que acontece se eu errar uma resposta?', 'Você recebe feedback com uma forma mais natural de responder. Na demonstração, pode testar a outra opção na hora.'],
   ['Preciso usar o microfone?', 'Na entrevista simulada, você pode praticar por voz ou escrever suas respostas.'],
   ['Como desbloqueio o próximo mundo?', 'Ao vencer o chefão do seu mundo atual, você libera o seguinte.'],
-  ['A trilha tem certificado?', 'Os mundos principais têm um certificado verificável, disponível após a conclusão do mundo.'],
+  ['A trilha tem certificado?', 'Os mundos principais têm um certificado verificável após a conclusão. Não é certificação oficial de proficiência.'],
+  ['Posso montar meu próprio plano?', 'Sim. Escolha objetivo e sessões de 5, 10 ou 20 minutos. O plano organiza as atividades da trilha de acordo com seu progresso.'],
+  ['A entrevista é só técnica?', 'Não. São nove modalidades, incluindo conflitos, autonomia, comunicação escrita e carreira global.'],
+  ['É gratuito?', 'A trilha e a revisão têm acesso gratuito. Recursos de IA exigem conta e possuem cotas; consulte Planos e uso da IA no app para ver as condições atuais.'],
 ] as const
 
-const tagline = ['Da mensagem no PR', 'à conversa ao vivo.'] as const
+const tagline = ['Aprenda inglês.', 'Construa sua carreira.'] as const
 const orbitAngle = (position: number) => position * 72 - 90
 const landEase = cubicBezier(.22, 1, .36, 1)
 
@@ -133,7 +140,7 @@ function ConversationFeature() {
     <section className="lp-wrap lp-conversation" id="conversacao" aria-labelledby="conversation-title" data-lp-reveal>
       <div className="lp-conversation-copy">
         <h2 id="conversation-title" className="heading-2">Converse em inglês com a IA.</h2>
-        <p className="body-2">Simule uma daily ou uma conversa com recrutador. Responda por voz ou por texto e receba sugestões para soar mais natural.</p>
+        <p className="body-2">Simule conversas de trabalho por voz ou texto, receba sugestões de inglês e pratique situações que fazem parte da rotina de um time internacional.</p>
         <div className="lp-conversation-action">
           <a className="lp-button button-md" href={APP_TABS.chat}>Ir para conversação <span className="lp-arrow" aria-hidden="true">↗</span></a>
           <p className="caption-1">Entre na sua conta para iniciar uma conversa.</p>
@@ -342,6 +349,20 @@ export function Landing({ onStart, onLogin }: { onStart: () => void; onLogin: ()
       <main id="lp-main" tabIndex={-1}>
         <LandingIntro action={<StartButton onStart={onStart} />} />
 
+        <section className="lp-wrap lp-resources" id="recursos" aria-labelledby="resources-title" data-lp-reveal>
+          <div className="lp-section-intro">
+            <p className="caption-3">APRENDA. PRATIQUE. EVOLUA.</p>
+            <h2 id="resources-title" className="heading-2">Tudo para levar seu inglês ao próximo nível.</h2>
+            <p className="body-2">Do plano de estudos ao inglês de uma entrevista internacional, escolha o que precisa treinar hoje.</p>
+          </div>
+          <div className="lp-resource-grid">
+            {features.map(feature => <article className="lp-resource" key={feature.number}>
+              <div className="lp-resource-meta"><span>{feature.number}</span><small>{feature.tag}</small></div>
+              <h3 className="heading-6">{feature.title}</h3><p className="body-5">{feature.description}</p>
+              <a className="button-sm" href={feature.href}>{feature.action} <span aria-hidden="true">↗</span></a>
+            </article>)}
+          </div>
+        </section>
         <ConversationFeature />
 
         <section className="lp-wrap lp-demo-section" aria-labelledby="demo-title">
@@ -352,25 +373,11 @@ export function Landing({ onStart, onLogin }: { onStart: () => void; onLogin: ()
           <PracticeDemo />
         </section>
 
-        <section className="lp-wrap lp-practice" id="pratica" aria-labelledby="practice-title" data-lp-reveal>
-          <div className="lp-section-intro">
-            <h2 id="practice-title" className="heading-2">Você sabe a resposta. Treine como falar.</h2>
-          </div>
-          <div className="lp-feature-list">
-            {benefits.map(([title, description]) => (
-              <article key={title}>
-                <h3 className="heading-6">{title}</h3>
-                <p className="body-5">{description}</p>
-              </article>
-            ))}
-          </div>
-        </section>
-
         <Tagline />
 
         <section className="lp-wrap lp-practice" aria-labelledby="steps-title" data-lp-reveal>
           <div className="lp-section-intro">
-            <h2 id="steps-title" className="heading-2">Do primeiro treino ao chefão.</h2>
+            <h2 id="steps-title" className="heading-2">Um caminho claro para evoluir.</h2>
           </div>
           <ol className="lp-feature-list lp-steps">
             {steps.map(([title, description]) => (
@@ -399,8 +406,8 @@ export function Landing({ onStart, onLogin }: { onStart: () => void; onLogin: ()
         <section className="lp-wrap lp-end-wrap" aria-labelledby="finish-title">
           <div className="lp-end lp-glass-panel">
             <div>
-              <h2 id="finish-title" className="heading-2">Qual vai ser sua primeira resposta?</h2>
-              <p className="body-2">Experimente {GUEST_PRACTICE_LIMIT} atividades antes de criar uma conta.</p>
+              <h2 id="finish-title" className="heading-2">Seu próximo passo começa aqui.</h2>
+              <p className="body-2">Experimente {GUEST_PRACTICE_LIMIT} atividades sem login ou faça o teste gratuito de inglês técnico.</p>
             </div>
             <StartButton onStart={onStart} />
           </div>
@@ -409,7 +416,7 @@ export function Landing({ onStart, onLogin }: { onStart: () => void; onLogin: ()
 
       <footer className="lp-wrap lp-footer">
         <Brand />
-        <div className="caption-1"><a href="/privacidade.html">Privacidade</a><a href="/termos.html">Termos</a></div>
+        <div className="caption-1"><a href="/teste-ingles-dev">Teste de inglês</a><a href="/app/planos">Planos</a><a href="/privacidade.html">Privacidade</a><a href="/termos.html">Termos</a></div>
       </footer>
     </div>
   )
