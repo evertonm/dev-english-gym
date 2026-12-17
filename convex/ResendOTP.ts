@@ -1,22 +1,31 @@
-import Resend from "@auth/core/providers/resend"
+import { Email } from "@convex-dev/auth/providers/Email"
 
-// 6-digit sign-in code sent by email through Resend.
-// Set AUTH_RESEND_KEY and AUTH_EMAIL_FROM (e.g. "Dev English <login@seudominio.com>") in the Convex dashboard.
+// Native Convex Auth OTP provider. The code is hashed, bound to the password
+// account, expires after 15 minutes and is consumed only once by Convex Auth.
 function generateOTP(length: number): string {
-  const digits = "0123456789"
-  const array = new Uint32Array(length)
-  crypto.getRandomValues(array)
-  return Array.from(array, (n) => digits[n % digits.length]).join("")
+  let result = ""
+  // Rejection sampling avoids modulo bias.
+  while (result.length < length) {
+    const bytes = crypto.getRandomValues(new Uint8Array(length))
+    for (const byte of bytes) {
+      if (byte < 250 && result.length < length) result += String(byte % 10)
+    }
+  }
+  return result
 }
 
-export const ResendOTP = Resend({
+export const ResendOTP = Email({
   id: "resend-otp",
   apiKey: process.env.AUTH_RESEND_KEY,
   maxAge: 60 * 15,
   async generateVerificationToken() {
-    return generateOTP(6)
+    return generateOTP(8)
   },
   async sendVerificationRequest({ identifier: email, provider, token }) {
+    const from = process.env.AUTH_EMAIL_FROM
+    if (!provider.apiKey || !from || !/@(?:[a-z0-9-]+\.)?dev-english\.com>?$/i.test(from.trim())) {
+      throw new Error("EMAIL_SERVICE_NOT_CONFIGURED")
+    }
     const res = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: {
@@ -24,14 +33,16 @@ export const ResendOTP = Resend({
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        from: process.env.AUTH_EMAIL_FROM ?? "Dev English <onboarding@resend.dev>",
+        from,
         to: [email],
-        subject: `Seu código do Dev English: ${token}`,
-        text: `Seu código para entrar no Dev English é ${token}.\n\nEle vale por 15 minutos. Se você não pediu este código, ignore este e-mail.`,
+        subject: "Confirme seu e-mail | Dev English",
+        text: `Seu código de confirmação do Dev English é: ${token}\n\nVálido por 15 minutos. Digite-o no aplicativo. Não compartilhe o código. Se não solicitou o cadastro ou a confirmação, ignore este e-mail.`,
+        html: `<div style="font-family:Arial,sans-serif;max-width:520px;margin:24px auto;color:#18243b"><h1>Dev English</h1><h2>Confirme seu e-mail</h2><p>Digite o código abaixo no aplicativo para confirmar seu endereço.</p><p style="font-size:32px;font-weight:bold;letter-spacing:5px;background:#eef2f9;padding:20px;border-radius:10px;text-align:center">${token}</p><p>O código expira em 15 minutos. Não compartilhe com ninguém.</p><p>Se não solicitou esta confirmação, ignore este e-mail.</p></div>`,
       }),
     })
     if (!res.ok) {
-      throw new Error(`Could not send sign-in email (${res.status})`)
+      console.warn("Verification email delivery request failed", res.status)
+      throw new Error("EMAIL_DELIVERY_FAILED")
     }
   },
 })
