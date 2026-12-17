@@ -103,7 +103,7 @@ export function playVoice(tts: ((a: { text: string; lang: 'pt' | 'en' }) => Prom
       const result = await tts({ text: text.slice(0, 600), lang: 'en' })
       return result.ok ? result.url : undefined
     } : undefined,
-    fallback: typeof speechSynthesis !== 'undefined' && typeof SpeechSynthesisUtterance !== 'undefined' ? done => {
+    fallback: typeof speechSynthesis !== 'undefined' && typeof SpeechSynthesisUtterance !== 'undefined' && speechSynthesis.getVoices().some(voice => voice.localService && /^en/i.test(voice.lang)) ? done => {
       const utterance = new SpeechSynthesisUtterance(text)
       utterance.lang = 'en-US'
       utterance.voice = speechSynthesis.getVoices().find(voice => voice.localService && /^en/i.test(voice.lang)) ?? null
