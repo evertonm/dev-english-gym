@@ -14,6 +14,9 @@ export default defineSchema({
     isAnonymous: v.optional(v.boolean()),
     premiumUntil: v.optional(v.number()),
     premiumInterestAt: v.optional(v.number()),
+    termsVersion: v.optional(v.string()),
+    termsAcceptedAt: v.optional(v.number()),
+    leaguePrivate: v.optional(v.boolean()),
   }).index("email", ["email"]),
   stripeCatalog: defineTable({
     priceId: v.string(), amount: v.number(), currency: v.string(), intervalCount: v.number(),
@@ -86,7 +89,7 @@ export default defineSchema({
     count: v.number(),
     // Voice transcriptions today (cheap, so they don't use the message quota; capped separately)
     stt: v.optional(v.number()),
-  }).index("by_user_day", ["userId", "day"]),
+  }).index("by_user_day", ["userId", "day"]).index("by_day", ["day"]),
   // Web push subscriptions (one per browser). The client keeps last/streak up to date so reminders
   // work for guests too. tz = minutes east of UTC (Brasília = -180); hour = local reminder hour.
   pushSubs: defineTable({
@@ -102,18 +105,21 @@ export default defineSchema({
     lastSent: v.optional(v.string()),
   })
     .index("by_endpoint", ["endpoint"])
-    .index("by_hour", ["hour"]),
+    .index("by_hour", ["hour"])
+    .index("by_user", ["userId"]),
   // Public nickname and invite code (no e-mail is ever shown to other learners).
   profiles: defineTable({
     userId: v.id("users"),
     nick: v.string(),
     refCode: v.string(),
     refBy: v.optional(v.id("users")),
+    refClaimed: v.optional(v.boolean()),
     refCount: v.number(),
     bonusUntil: v.optional(v.number()),
   })
     .index("by_user", ["userId"])
-    .index("by_code", ["refCode"]),
+    .index("by_code", ["refCode"])
+    .index("by_ref", ["refBy"]),
   // Weekly league: one row per learner per week; groups of 20 inside a division.
   league: defineTable({ userId: v.id("users"), week: v.string(), div: v.number(), cohort: v.number(), xp: v.number(), nick: v.string() })
     .index("by_user_week", ["userId", "week"])
