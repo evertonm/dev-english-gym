@@ -9,7 +9,8 @@ import { brasiliaDay as brDay, isWorkoutId, summarizeWorkout, WORKOUT_EVENTS, wo
 import { GUEST_LIMIT_SEEN, GUEST_LIMIT_SIGNED_IN, guestMetricEvents, summarizeGuestLimit } from "../shared/guest-metrics"
 import { missionById } from '../shared/learning'
 
-const GLOBAL_AI_CAP = Number(process.env.AI_GLOBAL_DAILY_LIMIT ?? 450)
+const configuredGlobal = Number(process.env.AI_GLOBAL_DAILY_LIMIT ?? 450)
+const GLOBAL_AI_CAP = Number.isSafeInteger(configuredGlobal) && configuredGlobal > 0 ? configuredGlobal : 450
 
 // First-party usage metrics (no cookies, no third parties). Devices are a random id kept in the browser.
 const NAMES = new Set(["open", "lesson_done", "unit_done", "board_done", "dice", "chest", "signup", "ai_call", "ai_limit", "stt", "onboard", "placement", "ref_share", "cert_share", "tool_open", GUEST_LIMIT_SEEN, GUEST_LIMIT_SIGNED_IN, ...Object.values(WORKOUT_EVENTS)])
@@ -181,6 +182,7 @@ export const dashboard = query({
     return {
       today,
       aiCosts,
+      aiCostTotal: [...grouped.values()].reduce((s,r)=>s+r.cost,0),
       totals: {
         users: users.length,
         new7: users.filter((u) => brDay(u._creationTime) >= weekAgo).length,
