@@ -99,8 +99,7 @@ export const retention = internalMutation({
     for(const row of await ctx.db.query("ttsDaily").withIndex("by_day",q=>q.lt("day",before(30))).take(50)) await ctx.db.delete(row._id)
     // The legacy cache mixes educational and personalized text. Purge all in bounded batches.
     for(const row of await ctx.db.query("ttsCache").take(100)){
-      await ctx.storage.delete(row.storageId)
-      await ctx.db.delete(row._id)
+      try { await ctx.storage.delete(row.storageId); await ctx.db.delete(row._id) } catch { console.warn("Legacy speech cache cleanup failed") }
     }
   }
 })
