@@ -154,6 +154,10 @@ export const dashboard = query({
     }
 
     // AI today (server day = UTC, same as the limits)
+    const usage=await ctx.db.query('aiUsage').withIndex('by_day',q=>q.gte('day',dayOffset(utcDay(),-29))).order('desc').take(2000)
+    const grouped=new Map<Id<'users'>,{count:number;input:number;output:number;cost:number;measured:number;stt:number}>()
+    for(const u of usage){const r=grouped.get(u.userId)??{count:0,input:0,output:0,cost:0,measured:0,stt:0};r.count+=u.count;r.input+=u.inputTokens??0;r.output+=u.outputTokens??0;r.cost+=u.textCostMicros??0;r.measured+=u.measuredCalls??0;r.stt+=u.stt??0;grouped.set(u.userId,r)}
+    const aiCosts=await Promise.all([...grouped].sort((a,b)=>b[1].cost-a[1].cost).slice(0,100).map(async([id,r])=>({id,email:(await ctx.db.get(id))?.email??'Conta removida',...r})))
     const g = await ctx.db.query("aiGlobal").withIndex("by_day", (q) => q.eq("day", utcDay())).unique()
 
     const recent = [...users]
@@ -176,6 +180,7 @@ export const dashboard = query({
 
     return {
       today,
+      aiCosts,
       totals: {
         users: users.length,
         new7: users.filter((u) => brDay(u._creationTime) >= weekAgo).length,
