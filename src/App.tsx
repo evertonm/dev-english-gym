@@ -735,6 +735,8 @@ function LoginSheet({ limited, onClose }: { limited: boolean; onClose: () => voi
   const [flow, setFlow] = useState<'signIn' | 'signUp'>(limited ? 'signUp' : 'signIn')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [verifyEmail,setVerifyEmail] = useState('')
+  const [emailDraft,setEmailDraft] = useState('')
   const titleRef = useRef<HTMLParagraphElement>(null)
   useEffect(() => {
     if (limited) titleRef.current?.focus()
@@ -754,10 +756,13 @@ function LoginSheet({ limited, onClose }: { limited: boolean; onClose: () => voi
     setBusy(true)
     try {
       markSignIn()
-      await signIn('password', fd)
+      const result=await signIn('password', fd)
+      if (!result.signingIn) setVerifyEmail(String(fd.get('email')))
     } catch (err) {
       const msg = String((err as Error)?.message ?? '')
-      if (flow === 'signUp' && /EMAIL_IN_USE/.test(msg)) {
+      if (/EMAIL_SERVICE_NOT_CONFIGURED|EMAIL_DELIVERY_FAILED/.test(msg)) {
+        setError('Não foi possível enviar o código. Tente entrar novamente mais tarde ou use outro método de acesso.')
+      } else if (flow === 'signUp' && /EMAIL_IN_USE/.test(msg)) {
         setError('Esse e-mail já tem conta (talvez criada com Google ou LinkedIn). Entre pelo mesmo botão que usou antes.')
       } else if (flow === 'signUp' && /already exists/i.test(msg)) {
         setError('Esse e-mail já tem conta. Toque em "Já tenho conta" e entre com sua senha.')
@@ -766,9 +771,21 @@ function LoginSheet({ limited, onClose }: { limited: boolean; onClose: () => voi
       } else {
         setError('E-mail ou senha incorretos.')
       }
-      setBusy(false)
-    }
+    } finally { setBusy(false) }
   }
+  const verify = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();setBusy(true);setError(null)
+    try {
+      const code=String(new FormData(e.currentTarget).get('code')??'').trim()
+      if (!/^\d{8}$/.test(code)) {setError('Digite os oito dígitos recebidos.');return}
+      const result=await signIn('password',{flow:'email-verification',email:verifyEmail,code})
+      if (!result.signingIn) setError('Não foi possível confirmar. Confira o código ou solicite outro.')
+    } catch {setError('Código inválido, expirado ou limite de tentativas atingido. Solicite outro código se necessário.')} finally {setBusy(false)}
+  }
+  if(verifyEmail) return <div className="sheet-bg" role="dialog" aria-label="Confirme seu e-mail" aria-modal="true"><div className="sheet">
+    <p className="sheet-title">Confirme seu e-mail</p><p>Enviamos um código de oito dígitos para <strong>{verifyEmail}</strong>. Ele vale por 15 minutos.</p>
+    <form className="sheet-form" onSubmit={verify}><input name="code" aria-label="Código de confirmação" type="text" inputMode="numeric" autoComplete="one-time-code" autoCorrect="off" autoCapitalize="none" spellCheck={false} pattern="[0-9]{8}" maxLength={8} placeholder="00000000" required autoFocus/><button className="btn" disabled={busy} type="submit">{busy?'Confirmando…':'Confirmar e entrar'}</button></form>
+    {error&&<p role="alert" className="err">{error}</p>}<p className="note">Confira também a caixa de spam. Não compartilhe o código.</p><button className="btn alt" type="button" disabled={busy} onClick={()=>{setEmailDraft(verifyEmail);setVerifyEmail('');setFlow('signIn');setError(null)}}>Solicitar outro código ou alterar e-mail</button><button type="button" className="link" onClick={onClose}>Agora não</button></div></div>
 
   const signUp = flow === 'signUp'
   const title = limited ? 'Salve seu progresso e continue treinando' : signUp ? 'Criar conta grátis' : 'Entrar'
@@ -808,10 +825,13 @@ function LoginSheet({ limited, onClose }: { limited: boolean; onClose: () => voi
         )}
         <form onSubmit={submit} className="sheet-form">
           {!limited && <p className="note">Salve seu progresso em qualquer aparelho e converse com a IA.</p>}
-          <input name="email" type="email" required autoComplete="email" placeholder="seu@email.com" aria-label="E-mail" />
+          <input name="email" type="email" defaultValue={emailDraft} required autoComplete="email" autoCorrect="off" autoCapitalize="none" spellCheck={false} placeholder="seu@email.com" aria-label="E-mail" />
           <input
             name="password"
             type="password"
+            autoCorrect="off"
+            spellCheck={false}
+            autoCapitalize="none"
             required
             minLength={8}
             autoComplete={signUp ? 'new-password' : 'current-password'}
@@ -819,7 +839,7 @@ function LoginSheet({ limited, onClose }: { limited: boolean; onClose: () => voi
             aria-label="Senha"
           />
           <button className="btn" type="submit" disabled={busy}>
-            {busy ? (signUp ? 'Criando…' : 'Entrando…') : signUp ? 'Criar conta' : 'Entrar'}
+            {busy ? (signUp ? 'Criando…' : 'Entrando…') : signUp ? 'Criar conta e confirmar e-mail' : 'Entrar'}
           </button>
           <button
             className="link"
