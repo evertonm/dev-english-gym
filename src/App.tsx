@@ -541,7 +541,10 @@ export default function App() {
   const needsTerms = isAuthenticated && !!privacySettings && privacySettings.termsVersion !== TERMS_VERSION
   const termsOpen = needsTerms && modal === 'none' && panel !== 'privacy'
   const authed = isAuthenticated
-  const toLogin = () => setModal('login')
+  const toLogin = () => {
+    if (document.activeElement instanceof HTMLElement) loginTrigger.current = document.activeElement
+    setModal('login')
+  }
   const panelTrack = (name: string) => (what: string) => void track({ name, anon: anonId(), props: what }).catch(() => undefined)
   const gs = gymRef.current?.getState()
   const certFocus = panel?.startsWith('cert:') ? Number(panel.split(':')[1]) : null
@@ -553,20 +556,21 @@ export default function App() {
           Dev English
         </div>
       )}
-      <div ref={hostRef} style={{ height: '100%' }} inert={modal === 'guest-login' || panel !== null || termsOpen} />
+      <div ref={hostRef} style={{ height: '100%' }} inert={modal !== 'none' || panel !== null || termsOpen} />
       {(modal === 'login' || modal === 'guest-login') && <LoginSheet key={modal} limited={modal === 'guest-login'} onClose={() => {
         loginResume.current = null
         try { sessionStorage.removeItem(LOGIN_RESUME_KEY) } catch {}
         setModal('none')
-        if (modal === 'guest-login') {
+        if (modal === 'login' || modal === 'guest-login') {
           const trigger = loginTrigger.current
           loginTrigger.current = null
           requestAnimationFrame(() => {
-            if (trigger?.isConnected && hostRef.current?.contains(trigger)) trigger.focus({ preventScroll: true })
+            if (trigger?.isConnected) trigger.focus({ preventScroll: true })
             else hostRef.current?.querySelector<HTMLElement>('.today-practice .btn')?.focus({ preventScroll: true })
           })
         }
       }} />}
+      <div style={{display:'contents'}} inert={modal !== 'none' || termsOpen}>
       {panel === 'privacy' && <PrivacyPanel key={conversationAccount ?? 'guest'} authed={authed} onClose={closePanel} onLogin={toLogin}
         onDelete={()=>{closePanel();setConfirmDelete(false);setModal('account')}}
         onDisablePush={async()=>{const status=await disablePush(pushUnsubscribe);pushInfo.current={...pushInfo.current,status};gymRef.current?.refresh()}} />}
@@ -598,6 +602,7 @@ export default function App() {
       {(panel === 'certs' || panel?.startsWith('cert:')) && (
         <CertsPanel authed={authed} board={gs?.board ?? {}} focus={certFocus} onClose={closePanel} onLogin={toLogin} onTrack={panelTrack('cert_share')} />
       )}
+      </div>
       {onboard && !authed && (
         <Onboarding
           onDone={finishOnboarding}
@@ -737,8 +742,8 @@ function LoginSheet({ limited, onClose }: { limited: boolean; onClose: () => voi
   const [busy, setBusy] = useState(false)
   const titleRef = useRef<HTMLParagraphElement>(null)
   useEffect(() => {
-    if (limited) titleRef.current?.focus()
-  }, [limited])
+    titleRef.current?.focus({ preventScroll: true })
+  }, [])
 
   const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
@@ -773,11 +778,11 @@ function LoginSheet({ limited, onClose }: { limited: boolean; onClose: () => voi
   const signUp = flow === 'signUp'
   const title = limited ? 'Salve seu progresso e continue treinando' : signUp ? 'Criar conta grátis' : 'Entrar'
   return (
-    <div className="sheet-bg" role="dialog" aria-label={title} aria-modal={limited || undefined} onKeyDown={(event) => {
-      if (event.key === 'Escape') onClose()
+    <div className="sheet-bg login-sheet-bg" role="dialog" aria-label={title} aria-modal="true" onKeyDown={(event) => {
+      if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); onClose() }
     }}>
       <div className="sheet">
-        <p className="sheet-title" ref={titleRef} tabIndex={limited ? -1 : undefined}>{title}</p>
+        <p className="sheet-title" ref={titleRef} tabIndex={-1}>{title}</p>
         {limited && (
           <p className="note">
             Você concluiu suas {GUEST_PRACTICE_LIMIT} atividades grátis. Crie uma conta em poucos passos para guardar seu XP e continuar de onde parou.
