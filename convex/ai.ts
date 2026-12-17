@@ -17,7 +17,8 @@ import type { QueryCtx, ActionCtx } from './_generated/server'
 
 // Whole-app AI calls per day. Keep it under the Gemini project quota (about 500/day for Flash-Lite on the
 // free tier, shared by every user). Raise AI_GLOBAL_DAILY_LIMIT in the Convex dashboard after enabling billing.
-const GLOBAL_LIMIT = Math.max(150, Number(process.env.AI_GLOBAL_DAILY_LIMIT ?? 450) || 450)
+const configuredGlobal = Number(process.env.AI_GLOBAL_DAILY_LIMIT ?? 450)
+const GLOBAL_LIMIT = Number.isSafeInteger(configuredGlobal) && configuredGlobal > 0 ? configuredGlobal : 450
 // Reserve one third of the existing app-wide budget for paid users.
 const FREE_GLOBAL_LIMIT = Math.floor(GLOBAL_LIMIT * 2 / 3)
 async function monthUsed(ctx: Pick<QueryCtx,'db'>, userId: Id<'users'>, day: string) {
@@ -54,15 +55,15 @@ async function userXp(ctx: { db: any }, userId: Id<"users">): Promise<number> {
 
 // Spends one AI call: checks the scenario rank, the user's daily limit (by rank) and the app-wide limit.
 export const consume = internalMutation({
-  args: { userId: v.id("users"), scenario: v.optional(v.string()) },
-  handler: async (ctx, { userId, scenario }): Promise<"OK" | "LIMIT" | "BUSY" | "LOCKED"> => {
+  args: { userId: v.id("users"), scenario: v.optional(v.string()), day:v.optional(v.string()) },
+  handler: async (ctx, { userId, scenario, day:reservedDay }): Promise<"OK" | "LIMIT" | "BUSY" | "LOCKED"> => {
     const xp = await userXp(ctx, userId)
     const admin = await isAdmin(ctx, userId)
     const user = await ctx.db.get(userId)
     const billing = await userBilling(ctx, userId)
     const access = aiAccess(xp, Math.max(user?.premiumUntil ?? 0, billing.access?.activeUntil ?? 0), premiumDailyLimit())
     if (!admin && scenario && xp < (CONVERSATION_SCENARIOS.find((scene) => scene.id === scenario)?.xp ?? 0)) return "LOCKED"
-    const day = utcDay()
+    const day = reservedDay ?? utcDay()
     const row = await ctx.db
       .query("aiUsage")
       .withIndex("by_user_day", (q) => q.eq("userId", userId).eq("day", day))
@@ -88,9 +89,9 @@ export const consume = internalMutation({
 
 // Gives the call back when the model fails, so an error never costs the learner a message.
 export const refund = internalMutation({
-  args: { userId: v.id("users") },
-  handler: async (ctx, { userId }) => {
-    const day = utcDay()
+  args: { userId: v.id("users"), day: v.optional(v.string()) },
+  handler: async (ctx, { userId, day: reservedDay }) => {
+    const day = reservedDay ?? utcDay()
     const row = await ctx.db
       .query("aiUsage")
       .withIndex("by_user_day", (q) => q.eq("userId", userId).eq("day", day))
@@ -334,16 +335,17 @@ type GateCtx = {
   runQuery: (ref: typeof internal.ai.currentUserId, args: Record<string, never>) => Promise<Id<"users"> | null>
   runMutation: (
     ref: typeof internal.ai.consume,
-    args: { userId: Id<"users">; scenario?: string },
+    args: { userId: Id<"users">; scenario?: string; day?:string },
   ) => Promise<"OK" | "LIMIT" | "BUSY" | "LOCKED">
 }
 
-async function gate(ctx: GateCtx, scenario?: string): Promise<{ blocked: AiResult } | { userId: Id<"users"> }> {
+async function gate(ctx: GateCtx, scenario?: string): Promise<{ blocked: AiResult } | { userId: Id<"users">; day:string }> {
   const userId = await ctx.runQuery(internal.ai.currentUserId, {})
   if (!userId) return { blocked: { ok: false, code: "UNAUTHENTICATED" } }
-  const res = await ctx.runMutation(internal.ai.consume, { userId, scenario })
+  const day=utcDay()
+  const res = await ctx.runMutation(internal.ai.consume, { userId, scenario, day })
   if (res !== "OK") return { blocked: { ok: false, code: res } }
-  return { userId }
+  return { userId,day }
 }
 
 export const chat = action({
@@ -384,7 +386,7 @@ export const chat = action({
     } catch (e) {
       console.warn('AI request failed')
     }
-    await ctx.runMutation(internal.ai.refund, { userId: g.userId })
+    await ctx.runMutation(internal.ai.refund, { userId: g.userId, day:g.day })
     return { ok: false, code: "ERROR" }
   },
 })
@@ -401,7 +403,7 @@ export const prepareRehearsal = action({
       const text = await runLlm(ctx,g.userId,system, [{ role: 'user', content: JSON.stringify({ context: args.context.trim(), objective: args.objective.trim() }) }], 1400)
       return { ok: true, text: JSON.stringify(parsePreparation(text)) }
     } catch { /* Invalid responses and provider failures do not spend an allowance. */ }
-    await ctx.runMutation(internal.ai.refund, { userId: g.userId })
+    await ctx.runMutation(internal.ai.refund, { userId: g.userId, day:g.day })
     return { ok: false, code: 'ERROR' }
   },
 })
@@ -419,7 +421,7 @@ export const formulate = action({
       const text = await runLlm(ctx,g.userId,system, [{ role: 'user', content: JSON.stringify({ intention, rehearsal: args.rehearsal, history: args.history.slice(-8).map(m => ({ ...m, content: m.content.slice(0, 1200) })) }) }], 700)
       return { ok: true, text: JSON.stringify(parseIntentHelp(text)) }
     } catch { /* Keep the typed intention so the learner can retry. */ }
-    await ctx.runMutation(internal.ai.refund, { userId: g.userId })
+    await ctx.runMutation(internal.ai.refund, { userId: g.userId, day:g.day })
     return { ok: false, code: 'ERROR' }
   },
 })
@@ -442,7 +444,7 @@ export const correct = action({
     } catch (e) {
       console.warn('AI request failed')
     }
-    await ctx.runMutation(internal.ai.refund, { userId: g.userId })
+    await ctx.runMutation(internal.ai.refund, { userId: g.userId, day:g.day })
     return { ok: false, code: "ERROR" }
   },
 })
@@ -467,7 +469,7 @@ export const assessMission = action({
       const result = await ctx.runMutation(internal.progress.recordMission, { userId: g.userId, activity: missionId, score: feedback.score, answer })
       return { ok: true, text: JSON.stringify({ ...feedback, ...result }) }
     } catch { /* A provider/schema failure must not consume the learner's allowance. */ }
-    await ctx.runMutation(internal.ai.refund, { userId: g.userId })
+    await ctx.runMutation(internal.ai.refund, { userId: g.userId, day:g.day })
     return { ok: false, code: 'ERROR' }
   },
 })
@@ -489,7 +491,7 @@ export const conversationFeedback = action({
       const result = await ctx.runMutation(internal.progress.recordMission, { userId: g.userId, activity: 'chat-' + scenario, score: feedback.score })
       return { ok: true, text: JSON.stringify({ ...feedback, ...result, review }) }
     } catch { /* Preserve the conversation for another attempt. */ }
-    await ctx.runMutation(internal.ai.refund, { userId: g.userId })
+    await ctx.runMutation(internal.ai.refund, { userId: g.userId, day:g.day })
     return { ok: false, code: 'ERROR' }
   },
 })
@@ -638,7 +640,7 @@ export const interview = action({
     } catch (e) {
       console.warn('AI request failed')
     }
-    await ctx.runMutation(internal.ai.refund, { userId: g.userId })
+    await ctx.runMutation(internal.ai.refund, { userId: g.userId, day:g.day })
     return { ok: false, code: "ERROR" }
   },
 })
@@ -679,7 +681,7 @@ export const interviewReport = action({
     } catch (e) {
       console.warn('AI request failed')
     }
-    await ctx.runMutation(internal.ai.refund, { userId: g.userId })
+    await ctx.runMutation(internal.ai.refund, { userId: g.userId, day:g.day })
     return { ok: false, code: "ERROR" }
   },
 })
@@ -740,7 +742,7 @@ export const polish = action({
     } catch (e) {
       console.warn('AI request failed')
     }
-    await ctx.runMutation(internal.ai.refund, { userId: g.userId })
+    await ctx.runMutation(internal.ai.refund, { userId: g.userId, day:g.day })
     return { ok: false, code: "ERROR" }
   },
 })
