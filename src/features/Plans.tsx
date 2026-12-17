@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useAction, useMutation, useQuery } from 'convex/react'
 import { api } from '../../convex/_generated/api'
 import type { BillingStatus } from '../../shared/billing'
@@ -25,10 +25,10 @@ export function PlansPanel(props: Props) {
   useEffect(() => {
     if (props.authed && status?.configured && !status.price) void refresh({}).catch(() => undefined)
   }, [props.authed, status?.configured, !!status?.price, refresh])
-  return <PlansView {...props} status={status} quota={quota?.ok ? quota : null} services={{ checkout: () => checkout({}), portal: () => portal({}), joinInterest: () => joinInterest({}) }} />
+  return <PlansView {...props} support={<PaymentSupport authed={props.authed} onLogin={props.onLogin}/>} status={status} quota={quota?.ok ? quota : null} services={{ checkout: () => checkout({}), portal: () => portal({}), joinInterest: () => joinInterest({}) }} />
 }
 
-export function PlansView({ authed, onClose, onLogin, status, quota, services, returned }: Props & { status?: BillingStatus; quota: Quota | null; services: BillingServices; returned?: string }) {
+export function PlansView({ authed, onClose, onLogin, status, quota, services, returned, support }: Props & { status?: BillingStatus; quota: Quota | null; services: BillingServices; returned?: string; support?: ReactNode }) {
   const [busy, setBusy] = useState('')
   const [registered, setRegistered] = useState(false)
   const [error, setError] = useState('')
@@ -84,7 +84,7 @@ export function PlansView({ authed, onClose, onLogin, status, quota, services, r
     {error && <p role="alert" className="practice-error">{error}</p>}
     <div className="card"><h3>O que usa uma mensagem?</h3><p>Uma resposta da IA, uma preparação de ensaio, uma ajuda “Como digo isso?”, uma correção ou um feedback. Falhas do provedor e respostas inválidas nos novos recursos não descontam sua cota.</p><p>Revisar frases guardadas e comparar sua escrita com um exemplo não usa IA. A voz tem um limite de uso separado. Também existe um limite diário para o app inteiro.</p></div>
     {quota?.monthlyLimit && <section className="card"><h3>Franquia mensal</h3><p>{Math.max(0,quota.monthlyLimit-(quota.monthlyUsed??0))} de {quota.monthlyLimit} mensagens restantes no mês. Uso anterior à assinatura neste mês também conta.</p><p className="note">O limite geral de disponibilidade do serviço continua aplicável.</p></section>}
-    <PaymentSupport authed={authed} onLogin={onLogin}/>
+    {support}
     <p className="note"><a href="/termos.html" target="_blank" rel="noopener">Termos de uso</a> · <a href="/privacidade.html" target="_blank" rel="noopener">Privacidade</a> · <a href="#pagamentos-ajuda">Ajuda com pagamentos e reembolsos</a></p>
   </FullPanel>
 }
