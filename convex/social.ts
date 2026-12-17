@@ -71,6 +71,7 @@ async function startDivision(ctx: QueryCtx, userId: Id<"users">, week: string): 
 // Called from progress.save with the XP the server accepted.
 export async function addWeeklyXp(ctx: MutationCtx, userId: Id<"users">, gain: number) {
   if (!(gain > 0)) return
+  if ((await ctx.db.get(userId))?.leaguePrivate) return
   const week = weekKey()
   const row = await ctx.db.query("league").withIndex("by_user_week", (q) => q.eq("userId", userId).eq("week", week)).unique()
   if (row) {
@@ -123,7 +124,7 @@ export const profile = query({
     if (!userId) return null
     const p = await profileOf(ctx, userId)
     if (!p) return { nick: "", refCode: "", refCount: 0, bonusUntil: 0, referred: false, bonusAi: REF_BONUS_AI, bonusDays: REF_BONUS_DAYS }
-    return { nick: p.nick, refCode: p.refCode, refCount: p.refCount, bonusUntil: p.bonusUntil ?? 0, referred: !!p.refBy, bonusAi: REF_BONUS_AI, bonusDays: REF_BONUS_DAYS }
+    return { nick: p.nick, refCode: p.refCode, refCount: p.refCount, bonusUntil: p.bonusUntil ?? 0, referred: !!(p.refBy || p.refClaimed), bonusAi: REF_BONUS_AI, bonusDays: REF_BONUS_DAYS }
   },
 })
 
@@ -149,7 +150,7 @@ export const claimReferral = mutation({
     if (!owner) return { ok: false as const, code: "NOT_FOUND" }
     if (owner.userId === userId) return { ok: false as const, code: "SELF" }
     const me = await ensureProfile(ctx, userId)
-    if (me.refBy) return { ok: false as const, code: "ALREADY" }
+    if (me.refBy || me.refClaimed) return { ok: false as const, code: "ALREADY" }
     const user = await ctx.db.get(userId)
     // Only new accounts can be invited (a week to use the link).
     if (!user || Date.now() - user._creationTime > 7 * 86_400_000) return { ok: false as const, code: "TOO_OLD" }

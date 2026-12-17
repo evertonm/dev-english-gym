@@ -8,6 +8,7 @@ import { APP_TABS, normalizedPath } from '../../shared/routes'
 import { UNITS, LESSONS, LEVELS } from './data'
 import { CONVERSATION_SCENARIOS as SCEN, conversationSuggestion } from '../../shared/conversation'
 import { createSpeechPlayer } from './speech'
+import { voiceDisabled } from './privacy-preferences'
 import { canRecordReply, coachMuted, createReplyRecorder, replyControls, setCoachMuted } from './spoken-reply'
 import { pronOf } from './pron'
 import { WHY } from './why'
@@ -352,10 +353,10 @@ function chatLevel(){let v=-1;try{const r=localStorage.getItem(CHATLV_KEY);if(r!
 let dictSink=null;
 let listening=false;
 function makeDict(){
-  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR)return null;
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR||!('processLocally' in SR.prototype))return null;
   let rec=null,fin=null,st=null;
   return{onFinal(f){fin=f},onState(f){st=f},
-    start(){return new Promise((res,rej)=>{try{rec=new SR();rec.lang='en-US';rec.interimResults=true;rec.continuous=false;rec.maxAlternatives=5;
+    start(){return new Promise((res,rej)=>{try{rec=new SR();rec.processLocally=true;rec.lang='en-US';rec.interimResults=true;rec.continuous=false;rec.maxAlternatives=5;
       rec.onresult=e=>{for(let i=e.resultIndex;i<e.results.length;i++){const r=e.results[i];
         if(r.isFinal){const alts=Array.from(r).map(a=>a.transcript).filter(Boolean);if(fin)fin({text:alts[0]||'',alts});livePreview('')}
         else livePreview(r[0].transcript)}};
@@ -410,7 +411,7 @@ function makeMic(){
   let fin=null,st=null,cur=null;
   [browser,cloud].forEach(d=>{if(d){d.onFinal(x=>fin&&fin(x));d.onState(x=>st&&st(x))}});
   return{onFinal(f){fin=f},onState(f){st=f},
-    async start(){cur=(cloud&&deps.isAuthed())?cloud:browser;if(!cur)return;try{await cur.start()}catch(e){if(cur===cloud&&browser){cur=browser;await browser.start()}else throw e}},
+    async start(){cur=(cloud&&deps.isAuthed())?cloud:browser;if(!cur){toast('Reconhecimento de voz local indisponível neste navegador. Entre na conta para usar a transcrição ou digite.');throw new Error('LOCAL_SPEECH_UNAVAILABLE')}try{await cur.start()}catch(e){if(cur===cloud&&browser){cur=browser;await browser.start()}else throw e}},
     stop(){return cur?cur.stop():Promise.resolve()}}
 }
 let dict=makeMic();
@@ -418,28 +419,29 @@ const browserVoice=()=>{try{return 'speechSynthesis' in window&&typeof SpeechSyn
 const canSpeak=()=>browserVoice()||Boolean(player&&deps.tts);
 let enVoice=null;
 let ptVoice=null;
-const pickVoice=()=>{try{const vs=speechSynthesis.getVoices();enVoice=vs.find(v=>/en[-_]US/i.test(v.lang)&&/Google|Samantha|Natural/i.test(v.name))||vs.find(v=>/en[-_]US/i.test(v.lang))||null;
+const pickVoice=()=>{try{const vs=speechSynthesis.getVoices().filter(v=>v.localService);enVoice=vs.find(v=>/en[-_]US/i.test(v.lang)&&/Google|Samantha|Natural/i.test(v.name))||vs.find(v=>/en[-_]US/i.test(v.lang))||null;
   ptVoice=vs.find(v=>/pt[-_]BR/i.test(v.lang)&&/Google|Luciana|Natural|Francisca|Thalita/i.test(v.name))||vs.find(v=>/pt[-_]BR/i.test(v.lang))||vs.find(v=>/^pt/i.test(v.lang))||null}catch(e){}};
 try{if(browserVoice()){pickVoice();speechSynthesis.onvoiceschanged=pickVoice}}catch(e){}
 // Lesson narration: the explanation in Portuguese, then each example in English and its translation.
 // Starts by itself when a lesson card opens; the learner can turn it off (remembered on this device).
 const NARR_KEY='devenglish-narration';
 const narrOn=()=>{try{return localStorage.getItem(NARR_KEY)!=='off'}catch(e){return true}};
-// Natural voice (OpenAI TTS, cached on the server) with the device voice as fallback.
+// Natural voice (OpenAI TTS, not persisted on the server), with local device voice as fallback.
 const player=typeof Audio!=='undefined'?new Audio():null;
 const voicePlayer=createSpeechPlayer(player,()=>{if(browserVoice())speechSynthesis.cancel()});
 if(player){player.preload='auto';root.addEventListener('pointerdown',voicePlayer.unlock,{capture:true,signal:rootEvents.signal})}
 function stopAudio(){voicePlayer.stop()}
 function playTTS(text,lang,{slow,done,fallback}){
+  if(voiceDisabled()){if(done)done();return}
   voicePlayer.play(lang+'|'+text,{
     rate:slow?0.72:1,
     done,
-    fallback:browserVoice()?fallback:undefined,
+    fallback:browserVoice()&&(lang==='pt'?ptVoice&&enVoice:enVoice)?fallback:undefined,
     fetchUrl:deps.tts?async()=>{const result=await deps.tts(text.slice(0,900),lang);return result.ok?result.url:undefined}:undefined,
   });
 }
 function narrate(parts,done){
-  const lines=parts.filter(([text])=>text);
+  const lines=parts.filter(([text,lang])=>text&&(lang==='pt'?ptVoice:enVoice));
   if(!lines.length){done();return}
   try{
     lines.forEach(([text,lang],index)=>{const u=new SpeechSynthesisUtterance(text);u.lang=lang==='pt'?'pt-BR':'en-US';
@@ -457,7 +459,7 @@ function narrateCard(st,L){
   playTTS(script,'pt',{fallback:done=>narrate(parts,done)});
 }
 function browserSpeak(text,slow,done){
-  try{if(browserVoice()){const u=new SpeechSynthesisUtterance(text);u.lang='en-US';if(enVoice)u.voice=enVoice;u.rate=slow?0.6:0.92;if(done){u.onend=done;u.onerror=done}speechSynthesis.speak(u);return}}catch(e){}
+  try{if(browserVoice()&&enVoice){const u=new SpeechSynthesisUtterance(text);u.lang='en-US';if(enVoice)u.voice=enVoice;u.rate=slow?0.6:0.92;if(done){u.onend=done;u.onerror=done}speechSynthesis.speak(u);return}}catch(e){}
   if(done)done();
 }
 function speak(text,slow,done){
@@ -2319,7 +2321,7 @@ function renderMe(){
   const week=[],td=new Date(),wd=td.getDay();for(let k=0;k<7;k++){const x=new Date(td.getFullYear(),td.getMonth(),td.getDate()-wd+k),ds=dayStr(x);week.push('<span class="wd'+(S.days.includes(ds)?' on':'')+(k===wd?' now':'')+(k>wd?' future':'')+'" title="'+x.toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'numeric'})+'"><i>'+'DSTQQSS'[k]+'</i></span>')}
   $('#v-me').innerHTML=
    '<section class="rankcard"><small>Sua patente</small><h1>'+esc(r.name)+'</h1><div class="prog"><i style="width:'+(r.pct*100)+'%"></i></div><p>'+(r.next?'<b>'+S.xp+'</b> xp · faltam <b>'+(r.next-S.xp)+'</b> para '+esc(r.nextName):'<b>'+S.xp+'</b> xp · topo da carreira!')+'</p></section>'+
-   profileShareHtml()+(deps.open?'<div class="hub">'+[['help','school','Ajuda e plano de estudos'],['league','trophy','Liga semanal'],['report','chart-bar','Relatório da semana'],['invite','gift','Convide e ganhe'],['certs','certificate','Certificados'],['interview','microphone','Entrevista'],['tools','writing','Corretor'],['rehearsal','message-circle','Ensaiar reunião'],['plans','sparkles','Planos e IA']].map(([k,e,t])=>'<button class="hubbtn" data-panel="'+k+'"><span>'+ic(e)+'</span>'+t+'</button>').join('')+'</div>':'')+'<div class="mecols">'+
+   profileShareHtml()+(deps.open?'<div class="hub">'+[['privacy','shield-check','Privacidade'],['help','school','Ajuda e plano de estudos'],['league','trophy','Liga semanal'],['report','chart-bar','Relatório da semana'],['invite','gift','Convide e ganhe'],['certs','certificate','Certificados'],['interview','microphone','Entrevista'],['tools','writing','Corretor'],['rehearsal','message-circle','Ensaiar reunião'],['plans','sparkles','Planos e IA']].map(([k,e,t])=>'<button class="hubbtn" data-panel="'+k+'"><span>'+ic(e)+'</span>'+t+'</button>').join('')+'</div>':'')+'<div class="mecols">'+
    '<section class="mecard"><h3>'+ic('flame:f')+' Ofensiva</h3><p class="bign">'+st+'<span> '+(st===1?'dia':'dias')+'</span></p><div class="week">'+week.join('')+'</div>'+
      '<ul class="perks"><li><span>Bônus de XP agora</span><b>'+(mu>1?pct(mu):'nenhum')+'</b></li>'+(nm?'<li><span>Com '+nm[0]+' dias</span><b>'+pct(nm[1])+'</b></li>':'')+
      '<li><span>Proteções '+ic('shield-check')+'</span><b>'+S.freezes+'/'+MAX_FREEZES+'</b></li>'+(ms?'<li><span>Próximo marco: '+ms+' dias</span><b>+'+ms*5+' xp</b></li>':'')+'</ul>'+

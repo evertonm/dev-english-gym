@@ -86,6 +86,8 @@ async function eraseUser(ctx: MutationCtx, userId: Id<'users'>) {
         await ctx.db.delete(c._id)
       await ctx.db.delete(a._id)
     }
+    for (const sub of await ctx.db.query("pushSubs").withIndex("by_user", q => q.eq("userId", userId)).collect()) await ctx.db.delete(sub._id)
+    for (const p of await ctx.db.query("profiles").withIndex("by_ref", q => q.eq("refBy", userId)).collect()) await ctx.db.patch(p._id, { refBy: undefined, refClaimed: true })
     await ctx.db.delete(userId)
     return { ok: true as const }
 }

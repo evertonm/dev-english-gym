@@ -14,6 +14,8 @@ import type { LoginResume } from '@/gym/guest-practice'
 import { GUEST_LIMIT_SEEN, GUEST_LIMIT_SIGNED_IN } from '../shared/guest-metrics'
 import { InterviewPanel } from './features/Interview'
 import { StudyGuide } from './features/StudyGuide'
+import { PrivacyPanel } from './features/Privacy'
+import { TERMS_VERSION } from '../shared/privacy'
 import { ToolsPanel } from './features/Tools'
 import { RehearsalPanel } from './features/Rehearsal'
 import { PlansPanel } from './features/Plans'
@@ -532,6 +534,12 @@ export default function App() {
     gym.resumePractice(pending.target)
   }, [isAuthenticated, progress, me, mounted, modal, track])
 
+  const privacySettings = useQuery(api.privacy.settings, isAuthenticated ? {} : 'skip')
+  const acceptTerms = useMutation(api.privacy.acceptTerms)
+  const [termsError,setTermsError] = useState('')
+  const [termsBusy,setTermsBusy] = useState(false)
+  const needsTerms = isAuthenticated && !!privacySettings && privacySettings.termsVersion !== TERMS_VERSION
+  const termsOpen = needsTerms && modal === 'none' && panel !== 'privacy'
   const authed = isAuthenticated
   const toLogin = () => setModal('login')
   const panelTrack = (name: string) => (what: string) => void track({ name, anon: anonId(), props: what }).catch(() => undefined)
@@ -545,7 +553,7 @@ export default function App() {
           Dev English
         </div>
       )}
-      <div ref={hostRef} style={{ height: '100%' }} inert={modal === 'guest-login' || panel !== null} />
+      <div ref={hostRef} style={{ height: '100%' }} inert={modal === 'guest-login' || panel !== null || termsOpen} />
       {(modal === 'login' || modal === 'guest-login') && <LoginSheet key={modal} limited={modal === 'guest-login'} onClose={() => {
         loginResume.current = null
         try { sessionStorage.removeItem(LOGIN_RESUME_KEY) } catch {}
@@ -559,6 +567,9 @@ export default function App() {
           })
         }
       }} />}
+      {panel === 'privacy' && <PrivacyPanel key={conversationAccount ?? 'guest'} authed={authed} onClose={closePanel} onLogin={toLogin}
+        onDelete={()=>{closePanel();setConfirmDelete(false);setModal('account')}}
+        onDisablePush={async()=>{const status=await disablePush(pushUnsubscribe);pushInfo.current={...pushInfo.current,status};gymRef.current?.refresh()}} />}
       {panel === 'help' && <StudyGuide
         key={conversationAccount ?? 'guest'}
         plan={gymRef.current?.getStudyPlan()}
@@ -606,6 +617,14 @@ export default function App() {
           </div>
         </div>
       )}
+      {termsOpen && <div className="sheet-bg" role="dialog" aria-modal="true" aria-label="Atualização dos termos"><div className="sheet">
+        <p className="sheet-title">Termos de uso atualizados</p>
+        <p>Leia os <a href="/termos.html" target="_blank" rel="noopener noreferrer">Termos de uso</a> e a <a href="/privacidade.html" target="_blank" rel="noopener noreferrer">Política de privacidade</a>. O aceite dos termos não substitui as bases legais de tratamento nem limita seus direitos.</p>
+        <button type="button" className="btn" disabled={termsBusy} onClick={async()=>{setTermsBusy(true);setTermsError('');try{await acceptTerms({version:TERMS_VERSION})}catch{setTermsError('Não foi possível registrar o aceite. Tente novamente.')}finally{setTermsBusy(false)}}}>Tenho 18 anos ou mais e aceito os termos</button>
+        <button type="button" className="btn alt" onClick={()=>openPanel('privacy')}>Meus dados e privacidade</button>
+        <button type="button" className="linkbtn" onClick={()=>setModal('account')}>Gerenciar ou sair da conta</button>
+        {termsError&&<p role="alert">{termsError}</p>}
+      </div></div>}
       {modal === 'account' && (
         <div className="sheet-bg" role="dialog" aria-label="Sua conta">
           <div className="sheet">
@@ -653,6 +672,7 @@ export default function App() {
             <button className="btn" type="button" onClick={() => setModal('none')}>
               Fechar
             </button>
+            <button type="button" className="btn alt" onClick={()=>{setModal('none');openPanel('privacy')}}>Meus dados e privacidade</button>
             <p className="legal">
               <a href="/privacidade.html" target="_blank" rel="noopener">Privacidade</a> ·{' '}
               <a href="/termos.html" target="_blank" rel="noopener">Termos de uso</a>
@@ -676,10 +696,12 @@ export default function App() {
                   }
                 } catch { setDeleteError('Não consegui excluir a conta agora. Tente novamente.'); return }
                 finally { setDeletingAccount(false) }
-                writeLocal(empty)
-                writeOwner('')
+                await disablePush(pushUnsubscribe).catch(()=>undefined)
+                await signOut().catch(()=>undefined)
                 gymRef.current?.reset()
-                await signOut()
+                try { for(const key of Object.keys(localStorage)) if(key.startsWith('devenglish')||key.startsWith('gym.')) localStorage.removeItem(key) } catch {}
+                try { for(const key of Object.keys(sessionStorage)) if(key.startsWith('devenglish')||key.startsWith('gym.')) sessionStorage.removeItem(key) } catch {}
+                writeOwner('')
                 setConfirmDelete(false)
                 setModal('none')
               }}
@@ -815,7 +837,7 @@ function LoginSheet({ limited, onClose }: { limited: boolean; onClose: () => voi
           Agora não
         </button>
         <p className="legal">
-          Ao entrar, você concorda com os <a href="/termos.html" target="_blank" rel="noopener">Termos de uso</a> e a{' '}
+          Após entrar, confirme o aceite dos <a href="/termos.html" target="_blank" rel="noopener">Termos de uso</a>. Consulte a{' '}
           <a href="/privacidade.html" target="_blank" rel="noopener">Política de privacidade</a>.
         </p>
       </div>

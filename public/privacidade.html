@@ -11,7 +11,7 @@
 <main>
 <a class="back" href="/">← Voltar para o Dev English</a>
 <h1>Política de privacidade</h1>
-<p class="updated">Última atualização: 14 de dezembro de 2026 (v5)</p>
+<p class="updated">Última atualização: 16 de dezembro de 2026 (v6)</p>
 
 <p>Esta política explica quais dados o <b>Dev English</b> (dev-english-br.vercel.app) coleta, para que usa, com quem compartilha e quais são os seus direitos, de acordo com a Lei Geral de Proteção de Dados (Lei nº 13.709/2018, "LGPD").</p>
 
@@ -28,44 +28,54 @@
 <li><b>Evolução nas missões de escrita:</b> guardamos a primeira e a tentativa mais recente de cada missão avaliada, criptografadas, para você comparar sua evolução. Não guardamos todas as tentativas. Os resultados das avaliações também compõem seu progresso por habilidade.</li>
 <li><b>Assinaturas:</b> identificadores do cliente, assinatura, checkout e faturas no Stripe, situação do pagamento e período de acesso. Dados completos de cartão são informados diretamente ao Stripe e não ficam no banco do app.</li>
 <li><b>Uso da IA:</b> quantas mensagens e transcrições de voz você usou por dia, para aplicar os limites.</li>
-<li><b>Métricas de uso:</b> eventos simples, como abrir o app ou concluir uma aula, ligados a um identificador aleatório do navegador. Não usamos cookies de rastreamento nem ferramentas de anúncio.</li>
+<li><b>Métricas de uso:</b> eventos simples, como abrir o app ou concluir uma aula, ligados a um identificador aleatório do navegador e, quando você está conectado, à sua conta. São dados pseudonimizados, não necessariamente anônimos. Não usamos cookies de rastreamento nem ferramentas de anúncio.</li>
+<li><b>Entrevistas:</b> função pretendida, etapa, pontuação e data da simulação. O relatório é uma avaliação educacional, não uma decisão de contratação.</li>
+<li><b>Recursos sociais:</b> apelido, XP na liga, código de convite, e nome e código de certificado, quando emitido. Outros participantes veem seu apelido e pontuação; qualquer pessoa com o link de um certificado pode ver o nome nele informado. Você pode sair da liga e revogar certificados na Central de Privacidade.</li>
+<li><b>Lembretes:</b> endereço e chaves técnicas da inscrição de notificações do navegador, identificador, fuso horário, hora escolhida e último progresso. Só ativamos lembretes mediante sua escolha; você pode desativá-los.</li>
+<li><b>Registro de termos:</b> versão aceita e data do aceite, além da confirmação de maioridade.</li>
 <li><b>No seu aparelho:</b> o app guarda seu progresso, o tema e a preferência de som no armazenamento local do navegador.</li>
 </ul>
-<p><b>O que não guardamos:</b> o histórico completo das conversas e dos ensaios com a IA e as gravações de voz não ficam salvos no nosso banco. Apenas correções e trechos escolhidos para revisão são guardados conforme descrito acima. Eles são enviados ao provedor de IA só para gerar a resposta ou a transcrição.</p>
+<p><b>O que não guardamos:</b> o histórico completo das conversas e dos ensaios com a IA e as gravações de voz não ficam salvos no nosso banco. Apenas correções e trechos escolhidos para revisão são guardados conforme descrito acima. Textos, histórico necessário à interação e gravações são enviados ao provedor de IA para gerar respostas, correções, avaliação, narração ou transcrição. Novos áudios de narração são entregues sem cache persistente no banco; o navegador pode mantê-los temporariamente em memória. Não envie informações confidenciais, dados sensíveis ou dados de terceiros. A voz de fallback usa vozes locais quando disponíveis.</p>
 
 <h2>3. Para que usamos (e com qual base legal)</h2>
 <ul>
 <li><b>Prestar o serviço</b>, ou seja, criar sua conta, salvar e sincronizar seu progresso, conversar com a IA e corrigir seus textos: execução de contrato (art. 7º, V).</li>
 <li><b>Segurança e limites de uso</b>, para evitar abuso e controlar o custo da IA: legítimo interesse (art. 7º, IX).</li>
-<li><b>Melhorar o app</b> com métricas agregadas de uso: legítimo interesse (art. 7º, IX).</li>
+<li><b>Melhorar o app</b> com métricas de uso: legítimo interesse (art. 7º, IX), com minimização e retenção limitada.</li>
+<li><b>Lembretes opcionais:</b> consentimento (art. 7º, I), revogável na Central de Privacidade ou no navegador.</li>
+<li><b>Recursos sociais e certificados:</b> execução do serviço solicitado e legítimo interesse na funcionalidade de liga, com opção de sair da classificação e revogar links públicos.</li>
+<li><b>Registros financeiros e exercício de direitos:</b> cumprimento de obrigações legais ou regulatórias e exercício regular de direitos, conforme aplicável (art. 7º, II e VI).</li>
 </ul>
 <p>Não vendemos seus dados e não os usamos para publicidade.</p>
 
 <h2>4. Com quem compartilhamos</h2>
-<p>Usamos fornecedores que processam dados em nosso nome:</p>
+<p>Usamos fornecedores de infraestrutura e serviços. Alguns podem atuar como controladores independentes para suas próprias finalidades, por exemplo, pagamentos e login social:</p>
 <ul>
 <li><b>Convex</b>: banco de dados e servidor do app.</li>
 <li><b>Vercel</b>: hospedagem do site.</li>
 <li><b>Stripe</b>: checkout, cobrança recorrente e gerenciamento da assinatura. Compartilhamos o e-mail da conta e um identificador interno para vincular o pagamento ao seu acesso. Você informa os dados de pagamento diretamente no ambiente do Stripe.</li>
-<li><b>OpenAI</b>: conversa com a IA, correção de textos e transcrição de voz. Recebe o texto das mensagens e o áudio gravado.</li>
-<li><b>Google (Gemini)</b>: IA de reserva, usada só quando a principal falha.</li>
+<li><b>OpenAI</b>: conversa, avaliação, correção, síntese e transcrição de voz. Recebe somente o conteúdo necessário à solicitação. A API não usa conteúdo para treinamento por padrão, mas pode reter dados para monitoramento de abuso e segurança. Consulte <a href="https://developers.openai.com/api/docs/guides/your-data" rel="noopener noreferrer">os controles de dados da API</a>.</li>
+<li><b>Google (Gemini)</b>: integração de reserva desabilitada por padrão; não será ativada sem verificação prévia das condições de privacidade, retenção e transferência.</li>
+<li><b>Resend</b>: entrega de e-mails e códigos de autenticação; recebe o endereço de e-mail e o conteúdo necessário à entrega.</li>
+<li><b>Serviços de notificações do navegador:</b> encaminham os lembretes para seu aparelho, se você os ativar.</li>
 <li><b>Google e LinkedIn</b>: apenas se você escolher entrar com essas contas.</li>
 </ul>
-<p>Esses fornecedores ficam fora do Brasil (principalmente nos Estados Unidos). A transferência internacional acontece para executar o serviço que você pediu (art. 33 da LGPD). Os provedores de IA, pelos termos de API deles, não usam esses dados para treinar modelos e podem guardá-los por um período curto para segurança.</p>
+<p>Os serviços acima podem tratar dados fora do Brasil, inclusive nos Estados Unidos, para as finalidades informadas. A transferência deve observar uma hipótese válida do art. 33 da LGPD e a Resolução CD/ANPD nº 19/2024, além da base legal do tratamento. A localização, o papel e as garantias contratuais de cada fornecedor devem ser verificados conforme a operação efetivamente contratada; a política não substitui esses instrumentos. Solicite informações sobre os mecanismos de transferência e, quando aplicável, cópia das cláusulas pertinentes pelo canal de privacidade.</p>
 
 <h2>5. Por quanto tempo guardamos</h2>
-<p>Enquanto sua conta existir. Os contadores diários de uso e as métricas são mantidos para estatísticas. Ao excluir a conta, cancelamos as assinaturas vinculadas antes de apagar os dados de aprendizagem e a conta do app. Registros financeiros e históricos de transações podem permanecer no Stripe; para dúvidas ou solicitações sobre esses registros, use o contato desta política.</p>
+<p>Conta, progresso, erros guardados, histórico de pontuações, registros de aceite, perfil e certificados são mantidos enquanto a conta existir, salvo revogação ou exclusão aplicável. Métricas brutas têm prazo de 90 dias e contadores diários de IA, 30 dias, com limpeza automática em lotes; o cache antigo de narrações é removido progressivamente. Inscrições de lembretes são mantidas até desativação, perda de validade ou exclusão da conta. Ao excluir a conta, cancelamos as assinaturas vinculadas antes de apagar os dados associados no app. Registros financeiros, backups, logs técnicos e históricos de terceiros podem permanecer pelos prazos necessários à segurança, obrigações legais e exercício regular de direitos, conforme o serviço e a legislação. Consulte-nos para informações específicas.</p>
 
 <h2>6. Seus direitos</h2>
 <p>Você pode, a qualquer momento: confirmar se tratamos seus dados, acessá-los, corrigi-los, pedir a portabilidade, pedir a exclusão, saber com quem compartilhamos e revogar consentimentos (art. 18 da LGPD).</p>
 <ul>
-<li><b>Excluir conta e dados:</b> no app, toque no seu avatar e depois em <b>"Excluir minha conta e meus dados"</b>. A exclusão é imediata.</li>
-<li><b>Outros pedidos:</b> escreva para <a href="mailto:everton.martins1995@gmail.com">everton.martins1995@gmail.com</a>. Respondemos em até 15 dias.</li>
+<li><b>Central de Privacidade:</b> <a href="/app/privacidade">Meus dados e privacidade</a> permite baixar dados do aplicativo em JSON, ajustar a visibilidade, revogar certificados, gerenciar lembretes e solicitar correções.</li>
+<li><b>Excluir conta e dados:</b> no avatar ou na Central de Privacidade. A exclusão depende da conclusão das operações necessárias, inclusive cancelamento de cobrança, quando aplicável. Se houver falha, procure o canal de privacidade.</li>
+<li><b>Outros pedidos:</b> escreva para <a href="mailto:everton.martins1995@gmail.com">everton.martins1995@gmail.com</a>. A confirmação ou acesso simplificado é atendido imediatamente quando possível; a declaração completa, em até 15 dias, nos termos do art. 19. Outros pedidos são tratados conforme o prazo legal aplicável. Podemos verificar sua identidade com medidas proporcionais, sem cobrar pelo exercício dos direitos.</li>
 </ul>
-<p>Você também pode reclamar à Autoridade Nacional de Proteção de Dados (ANPD).</p>
+<p>Você também pode solicitar informações sobre as bases legais, contestar avaliações automatizadas e reclamar à <a href="https://www.gov.br/anpd/pt-br">Autoridade Nacional de Proteção de Dados (ANPD)</a>.</p>
 
 <h2>7. Segurança</h2>
-<p>A comunicação é sempre criptografada (HTTPS). Tudo o que você escreve e fica salvo é criptografado com AES-256-GCM antes de ir para o banco, com uma chave guardada separadamente; uma cópia do banco sozinha não revela o conteúdo. As senhas são guardadas só como hash e o acesso ao banco é restrito. Nenhum sistema é 100% seguro; se houver um incidente relevante, avisaremos você e a ANPD.</p>
+<p>A comunicação é sempre criptografada (HTTPS). Os campos de erros, frases de revisão e amostras de escrita usam criptografia AES-256-GCM com chave separada. Dados de conta, metadados e nomes de certificados não são abrangidos por essa criptografia de campo. Adotamos controle de acesso e medidas de minimização. As senhas são guardadas só como hash e o acesso ao banco é restrito. Nenhum sistema é 100% seguro; quando um incidente puder acarretar risco ou dano relevante aos titulares, comunicaremos a ANPD e as pessoas afetadas nos prazos e condições da Resolução CD/ANPD nº 15/2024 (em regra, três dias úteis).</p>
 
 <h2>8. Menores de idade</h2>
 <p>O Dev English é voltado a profissionais e não se destina a menores de 18 anos.</p>

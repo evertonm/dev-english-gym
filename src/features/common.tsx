@@ -1,6 +1,7 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { Icon } from './Icon'
 import { createSpeechPlayer } from '../gym/speech'
+import { voiceDisabled } from '../gym/privacy-preferences'
 
 // Parses the JSON object a model returned, tolerating code fences or text around it.
 export function parseJson<T>(text: string): T | null {
@@ -95,16 +96,18 @@ export function unlockInterviewVoice() {
 }
 
 export function playVoice(tts: ((a: { text: string; lang: 'pt' | 'en' }) => Promise<{ ok: boolean; url?: string }>) | null, text: string, done?: () => void) {
+  if (voiceDisabled()) { done?.(); return }
   interviewVoice.play(text, {
     done,
     fetchUrl: tts ? async () => {
       const result = await tts({ text: text.slice(0, 600), lang: 'en' })
       return result.ok ? result.url : undefined
     } : undefined,
-    fallback: typeof speechSynthesis !== 'undefined' && typeof SpeechSynthesisUtterance !== 'undefined' ? done => {
+    fallback: typeof speechSynthesis !== 'undefined' && typeof SpeechSynthesisUtterance !== 'undefined' && speechSynthesis.getVoices().some(voice => voice.localService && /^en/i.test(voice.lang)) ? done => {
       const utterance = new SpeechSynthesisUtterance(text)
       utterance.lang = 'en-US'
-      utterance.voice = speechSynthesis.getVoices().find(voice => /en[-_]US/i.test(voice.lang) && /Google|Samantha|Natural/i.test(voice.name)) ?? null
+      utterance.voice = speechSynthesis.getVoices().find(voice => voice.localService && /^en/i.test(voice.lang)) ?? null
+      if (!utterance.voice) { done(); return }
       utterance.onend = done
       utterance.onerror = done
       speechSynthesis.speak(utterance)
