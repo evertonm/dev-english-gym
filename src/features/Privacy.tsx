@@ -5,7 +5,7 @@ import { FullPanel, NeedLogin } from './common'
 import { TERMS_VERSION } from '../../shared/privacy'
 import { voiceDisabled, setVoiceDisabled } from '../gym/privacy-preferences'
 
-const categories = ['mistakes','interviews','events','usage','league','certificates','billing','push'] as const
+const categories = ['mistakes','interviews','events','usage','league','certificates','billing','push','support'] as const
 export function PrivacyPanel({authed,onClose,onLogin,onDelete,onDisablePush}:{authed:boolean;onClose:()=>void;onLogin:()=>void;onDelete:()=>void;onDisablePush:()=>Promise<void>}) {
   const convex=useConvex()
   const settings=useQuery(api.privacy.settings,authed?{}:'skip')
