@@ -4,9 +4,10 @@ import { api } from '../../convex/_generated/api'
 import type { BillingStatus } from '../../shared/billing'
 import { billingError, formatBillingPrice, liveSubscription, PREMIUM_OFFER, safeStripeUrl } from '../../shared/billing'
 import { FullPanel } from './common'
+import { PaymentSupport } from './PaymentSupport'
 
 type Props = { authed: boolean; onClose: () => void; onLogin: () => void }
-type Quota = { used: number; limit: number; admin?: boolean; plan: string; resetsAt: number; premiumUntil: number | null }
+type Quota = { used: number; limit: number; admin?: boolean; plan: string; resetsAt: number; premiumUntil: number | null; monthlyUsed?: number | null; monthlyLimit?: number | null; monthlyResetsAt?: number }
 export type BillingServices = {
   checkout: () => Promise<{ ok: boolean; url?: string; code?: string }>
   portal: () => Promise<{ ok: boolean; url?: string; code?: string }>
@@ -75,13 +76,15 @@ export function PlansView({ authed, onClose, onLogin, status, quota, services, r
     <div className="plan-grid">
       <section className="card plan-card"><span className="learning-eyebrow">Disponível agora</span><h3>Gratuito</h3><p className="plan-price">R$ 0</p><ul><li>Trilha, mundos, missões e revisão dos erros.</li><li>10 mensagens de IA por dia ao criar a conta.</li><li>A cota aumenta com sua patente, até 40 por dia, além de bônus por convite.</li><li>Conversação, ensaios, ajuda para formular e feedback usam a mesma cota.</li></ul>{!authed && <button className="btn" type="button" onClick={onLogin}>Criar conta grátis</button>}</section>
       <section className="card plan-card"><span className="learning-eyebrow">{status?.checkoutAvailable ? 'Mais prática' : 'Em preparação'}</span><h3>Premium</h3><p className="plan-price">{formatBillingPrice(status?.price ?? PREMIUM_OFFER)}<small> / mês</small></p>
-        <ul><li>{status?.dailyLimit ?? PREMIUM_OFFER.dailyLimit} mensagens de IA por dia.</li><li>Ensaios personalizados, conversas e feedback na mesma cota.</li><li>Todo o conteúdo do plano gratuito.</li><li>Gerencie cartão, faturas e cancelamento no Stripe.</li></ul>
+        <ul><li>Até {status?.dailyLimit ?? PREMIUM_OFFER.dailyLimit} mensagens de IA por dia, com {status?.monthlyLimit ?? PREMIUM_OFFER.monthlyLimit} por mês-calendário (UTC).</li><li>Ensaios personalizados, conversas e feedback na mesma cota.</li><li>Todo o conteúdo do plano gratuito.</li><li>Gerencie cartão, faturas e cancelamento no Stripe.</li></ul>
         {status?.checkoutAvailable ? <><p className="note">Assinatura mensal com renovação automática. O preço e as condições aparecem antes da confirmação no Stripe. Você pode cancelar a renovação pelo portal.</p>{!subscribed && <button className="btn" type="button" disabled={!!busy} onClick={() => void openStripe('checkout')}>{busy === 'checkout' ? 'Preparando pagamento…' : authed ? status.testMode ? 'Testar assinatura Premium' : 'Assinar Premium' : 'Entrar para assinar'}</button>}</> : <><p className="note">As assinaturas abrem em breve. Nenhuma cobrança pode ser iniciada por esta tela enquanto a configuração não estiver concluída.</p><button className="btn alt" type="button" disabled={!!busy || interested} onClick={() => void register()}>{interested ? 'Interesse registrado' : busy === 'interest' ? 'Registrando…' : 'Tenho interesse no Premium'}</button>{interested && <p className="note" role="status">Registramos seu interesse nesta conta. Isso não é uma assinatura e não gera cobrança.</p>}</>}
       </section>
     </div>
     {status?.canManage && !subscribed && <button className="btn alt" type="button" disabled={!!busy} onClick={() => void openStripe('portal')}>{busy === 'portal' ? 'Abrindo Stripe…' : 'Consultar cobranças no Stripe'}</button>}
     {error && <p role="alert" className="practice-error">{error}</p>}
     <div className="card"><h3>O que usa uma mensagem?</h3><p>Uma resposta da IA, uma preparação de ensaio, uma ajuda “Como digo isso?”, uma correção ou um feedback. Falhas do provedor e respostas inválidas nos novos recursos não descontam sua cota.</p><p>Revisar frases guardadas e comparar sua escrita com um exemplo não usa IA. A voz tem um limite de uso separado. Também existe um limite diário para o app inteiro.</p></div>
-    <p className="note"><a href="/termos.html" target="_blank" rel="noopener">Termos de uso</a> · <a href="/privacidade.html" target="_blank" rel="noopener">Privacidade</a> · <a href="mailto:everton.martins1995@gmail.com">Ajuda com pagamentos e reembolsos</a></p>
+    {quota?.monthlyLimit && <section className="card"><h3>Franquia mensal</h3><p>{Math.max(0,quota.monthlyLimit-(quota.monthlyUsed??0))} de {quota.monthlyLimit} mensagens restantes no mês. Uso anterior à assinatura neste mês também conta.</p><p className="note">O limite geral de disponibilidade do serviço continua aplicável.</p></section>}
+    <PaymentSupport authed={authed} onLogin={onLogin}/>
+    <p className="note"><a href="/termos.html" target="_blank" rel="noopener">Termos de uso</a> · <a href="/privacidade.html" target="_blank" rel="noopener">Privacidade</a> · <a href="#pagamentos-ajuda">Ajuda com pagamentos e reembolsos</a></p>
   </FullPanel>
 }
