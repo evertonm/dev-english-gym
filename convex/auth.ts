@@ -6,13 +6,14 @@ import { ResendOTP } from "./ResendOTP";
 import type { MutationCtx } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
 
-// E-mail + password works without sending any e-mail, so it needs no domain.
-// ResendOTP (code by e-mail) stays configured for when a verified sending domain exists.
+// Convex Auth requires email ownership before issuing a password session.
 const EmailPassword = Password({
+  verify: ResendOTP,
   profile(params) {
     const email = String(params.email ?? "")
       .trim()
       .toLowerCase();
+    if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('INVALID_EMAIL');
     return { email };
   },
   validatePasswordRequirements(password: string) {
@@ -32,7 +33,7 @@ const social = [
 ];
 
 export const { auth, signIn, signOut, store, isAuthenticated } = convexAuth({
-  providers: [EmailPassword, ResendOTP, ...social],
+  providers: [EmailPassword, ...social],
   callbacks: {
     // Keep the OAuth return on the exact app origin where the verifier was created.
     async redirect({ redirectTo }) {
@@ -44,9 +45,7 @@ export const { auth, signIn, signOut, store, isAuthenticated } = convexAuth({
       return url.href;
     },
     // One person = one account, whatever the sign-in method.
-    // Google / LinkedIn / e-mail code prove the address, so they join the account that
-    // already has that e-mail. Password sign-up proves nothing (no confirmation e-mail),
-    // so it may never take over an e-mail that already has an account.
+    // Password signup cannot take over an existing account. Only verified identities may link.
     async createOrUpdateUser(anyCtx, args) {
       return await linkUser(anyCtx as unknown as MutationCtx, args);
     },
@@ -58,13 +57,16 @@ export async function linkUser(
   args: {
     existingUserId: Id<"users"> | null;
     provider: { type: string };
+    type?: string;
     profile: Record<string, unknown>;
   },
 ): Promise<Id<"users">> {
   {
     const type = args.provider.type;
-    const trusted = type === "oauth" || type === "oidc" || type === "email";
     const p = args.profile as Record<string, unknown>;
+    const confirmedCode = args.type === "verification" && p.emailVerified === true;
+    const socialLogin = type === "oauth" || type === "oidc";
+    const trusted = confirmedCode || (socialLogin && p.emailVerified !== false && p.email_verified !== false);
     const email =
       typeof p.email === "string" ? p.email.trim().toLowerCase() : undefined;
     const extra: { name?: string; image?: string } = {};
@@ -83,7 +85,8 @@ export async function linkUser(
 
     if (args.existingUserId) {
       const current = args.existingUserId;
-      const main = trusted ? owners.find((u) => u._id !== current) : undefined;
+      const main = trusted ? owners.find((u) => u._id !== current && !!u.emailVerificationTime) : undefined;
+      if (owners.some(u=>u._id!==current) && !main) throw new Error('EMAIL_LINK_REQUIRES_SUPPORT');
       if (main) {
         await mergeUser(ctx, current, main._id);
         await ctx.db.patch(main._id, {
@@ -101,6 +104,7 @@ export async function linkUser(
     const main = owners[0];
     if (main) {
       if (!trusted) throw new Error("EMAIL_IN_USE");
+      if (!main.emailVerificationTime) throw new Error("EMAIL_LINK_REQUIRES_SUPPORT");
       await ctx.db.patch(main._id, {
         ...fillMissing(main, extra),
         ...verified,
