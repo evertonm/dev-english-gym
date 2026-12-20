@@ -1,0 +1,85 @@
+/* Standalone support widget; app theme variables keep it consistent in light and dark modes. */
+.gym .bolha-widget{
+  --bolha-bottom:calc(24px + env(safe-area-inset-bottom,0px));
+  position:fixed;right:calc(22px + env(safe-area-inset-right,0px));bottom:var(--bolha-bottom);
+  z-index:32;display:flex;flex-direction:column;align-items:flex-end;gap:12px;
+  max-width:calc(100vw - 32px);font:600 14px/1.45 var(--body);color:hsl(var(--ink));
+}
+.gym .bolha-launch{
+  display:flex;align-items:center;gap:10px;min-height:62px;padding:6px 16px 6px 6px;
+  border:1px solid hsl(var(--line));border-radius:999px;background:hsl(var(--surface));
+  color:hsl(var(--accent));font:800 14px/1.1 var(--body);box-shadow:0 7px 28px hsl(var(--shadow) / .35);
+  transition:transform .16s,box-shadow .16s;white-space:nowrap;
+}
+.gym .bolha-launch:hover{transform:translateY(-2px);box-shadow:0 10px 32px hsl(var(--shadow) / .42)}
+.gym .bolha-launch img{display:block;border-radius:50%;width:49px;height:49px;object-fit:cover}
+.gym .bolha-launch-open{border-color:hsl(var(--violet) / .6)}
+.gym .bolha-panel{
+  width:min(390px,calc(100vw - 32px));height:min(535px,calc(100dvh - var(--bolha-bottom) - 90px));min-height:0;
+  display:flex;flex-direction:column;overflow:hidden;background:hsl(var(--surface));
+  border:1px solid hsl(var(--line));border-radius:24px;
+  box-shadow:0 16px 58px hsl(var(--shadow) / .45);
+  animation:bolha-reveal .18s ease-out both;
+}
+@keyframes bolha-reveal{from{opacity:0;transform:translateY(8px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
+.gym .bolha-header{
+  display:flex;align-items:center;gap:12px;padding:15px 16px;flex-shrink:0;
+  background:linear-gradient(135deg,#415fc9,#293f9e);color:#fff;border-bottom:1px solid #ffffff22;
+}
+.gym .bolha-header>img{border-radius:14px;display:block;box-shadow:0 2px 6px #111d4b44}
+.gym .bolha-heading{flex:1;min-width:0}
+.gym .bolha-heading h2{font:800 24px/1.05 var(--display);margin:0}
+.gym .bolha-heading p{margin:3px 0 0;font-size:12px;font-weight:700;color:#e3e9ff}
+.gym .bolha-close{width:40px;height:40px;flex-shrink:0;display:grid;place-items:center;border-radius:12px;color:#fff;background:#ffffff14;font:600 28px/1 var(--body)}
+.gym .bolha-close:hover{background:#ffffff26}
+.gym .bolha-log{
+  min-height:0;flex:1;overflow:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:14px;
+  padding:17px 14px;background:hsl(var(--bg));scrollbar-width:thin;
+}
+.gym .bolha-row{display:flex;align-items:flex-start;gap:8px;flex:none;min-width:0}
+.gym .bolha-row>img{border-radius:10px;flex:none}
+.gym .bolha-bubble{min-width:0;max-width:calc(100% - 38px);padding:12px 13px;background:hsl(var(--surface));border:1px solid hsl(var(--line));border-radius:5px 17px 17px 17px;overflow-wrap:anywhere}
+.gym .bolha-bubble p{margin:0;white-space:pre-wrap;font-size:14px;line-height:1.48}
+.gym .bolha-row.bolha-user{justify-content:flex-end}
+.gym .bolha-user .bolha-bubble{background:hsl(var(--violet));color:#fff;border:0;border-radius:17px 5px 17px 17px;max-width:88%}
+.gym .bolha-suggestions{display:grid;gap:7px;padding-left:38px;flex:none}
+.gym .bolha-suggestions button{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;
+  min-height:42px;border:1px solid hsl(var(--line));border-radius:12px;background:hsl(var(--surface));
+  color:hsl(var(--accent));font-size:13px;font-weight:800;
+}
+.gym .bolha-suggestions button:hover{border-color:hsl(var(--violet))}
+.gym .bolha-suggestions button span{font-size:20px;line-height:1}
+.gym .bolha-actions{display:grid;gap:6px;margin-top:10px}
+.gym .bolha-actions a{display:flex;justify-content:space-between;gap:8px;align-items:center;text-decoration:none;font-weight:800;font-size:13px;color:hsl(var(--accent));padding:8px 10px;border-radius:10px;border:1px solid hsl(var(--line));background:hsl(var(--bg))}
+.gym .bolha-actions a:hover{text-decoration:underline;border-color:hsl(var(--violet))}
+.gym .bolha-ai-choice{display:grid;gap:5px;margin-top:10px}
+.gym .bolha-ai-choice button{padding:10px;border-radius:10px;color:#fff;background:hsl(var(--violet));font-weight:800;text-align:center}
+.gym .bolha-ai-choice small,.gym .bolha-source{font-size:11px;line-height:1.35;color:hsl(var(--muted));display:block}
+.gym .bolha-source{margin-top:7px}
+.gym .bolha-footer{flex:none;padding:12px 13px;background:hsl(var(--surface));border-top:1px solid hsl(var(--line))}
+.gym .bolha-compose{display:flex;align-items:center;gap:8px}
+.gym .bolha-compose input{min-width:0;flex:1;width:100%;height:45px;border:1px solid hsl(var(--line));border-radius:13px;background:hsl(var(--bg));color:hsl(var(--ink));font:700 16px/1.2 var(--body);padding:10px 12px}
+.gym .bolha-compose input::placeholder{color:hsl(var(--muted));font-size:14px;font-weight:600}
+.gym .bolha-compose button{width:45px;height:45px;border-radius:13px;background:hsl(var(--violet));color:#fff;display:grid;place-items:center;flex:none}
+.gym .bolha-compose button:disabled{opacity:.45;cursor:default}
+.gym .bolha-footnote{display:block;color:hsl(var(--muted));font-size:10.5px;line-height:1.3;margin-top:8px;text-align:center}
+/* Do not interrupt focus-mode exercises; place the widget above the main conversation composer. */
+.gym:has(#sess:not(.hidden)) .bolha-widget{display:none}
+.gym:has(#composer:not(.hidden)) .bolha-widget:not(.bolha-landing){--bolha-bottom:calc(115px + env(safe-area-inset-bottom,0px))}
+@media(max-width:899px){
+  .gym .bolha-widget:not(.bolha-landing){--bolha-bottom:calc(75px + env(safe-area-inset-bottom,0px))}
+  .gym:has(#composer:not(.hidden)) .bolha-widget:not(.bolha-landing){--bolha-bottom:calc(164px + env(safe-area-inset-bottom,0px))}
+  .gym .bolha-widget{right:calc(12px + env(safe-area-inset-right,0px));max-width:calc(100vw - 24px)}
+  .gym .bolha-launch{padding:4px;min-height:58px;width:58px;border-radius:50%}
+  .gym .bolha-launch span{display:none}
+  .gym .bolha-panel{width:min(390px,calc(100vw - 24px));height:min(515px,calc(100dvh - var(--bolha-bottom) - 76px));border-radius:20px}
+}
+@media(max-height:500px){
+  .gym .bolha-widget:has(.bolha-panel){bottom:8px;right:8px}
+  .gym .bolha-widget:has(.bolha-panel) .bolha-launch{display:none}
+  .gym .bolha-panel{height:calc(100dvh - 16px);width:min(390px,calc(100vw - 16px))}
+}
+@media(prefers-reduced-motion:reduce){.gym .bolha-panel,.gym .bolha-launch{animation:none;transition:none}}
+
+@media(max-width:899px){.gym:has(.bolha-widget:not(.bolha-landing)) .app>main:not(#v-chat){padding-bottom:90px}}

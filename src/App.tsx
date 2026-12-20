@@ -1,4 +1,5 @@
 import { AdminDashboard } from './AdminDashboard'
+import { HelpAssistant } from './features/HelpAssistant'
 import { disablePush, enablePush, pushHour, pushStatus, registerSW, reportState } from './push'
 import type { PushStatus } from './push'
 import { useEffect, useRef, useState } from 'react'
@@ -231,6 +232,7 @@ export default function App() {
   const me = useQuery(api.progress.me, isAuthenticated ? {} : 'skip')
   const saveProgress = useMutation(api.progress.save)
   const chat = useAction(api.ai.chat)
+  const askHelp = useAction(api.ai.helpAssistant)
   const correct = useAction(api.ai.correct)
   const assessMission = useAction(api.ai.assessMission)
   const conversationFeedback = useAction(api.ai.conversationFeedback)
@@ -545,6 +547,31 @@ export default function App() {
     if (document.activeElement instanceof HTMLElement) loginTrigger.current = document.activeElement
     setModal('login')
   }
+  // Use the same existing app routes without reloading the learner's in-memory progress.
+  const navigateHelp = (href: string): boolean => {
+    if (!href.startsWith('/app')) return false
+    const url = new URL(href, location.origin)
+    if (url.searchParams.get('entrar') === '1') {
+      if (authed) setModal('account')
+      else toLogin()
+      return true
+    }
+    const name = Object.keys(APP_PANELS).find(key => APP_PANELS[key] === url.pathname)
+    if (name) {
+      if (panel !== name) openPanel(name)
+      if (url.hash) {
+        history.replaceState(history.state, '', url.pathname+url.hash)
+        requestAnimationFrame(()=>document.getElementById(url.hash.slice(1))?.scrollIntoView({block:'start'}))
+      }
+      return true
+    }
+    if (Object.values(APP_TABS).some(path=>path===url.pathname)) {
+      history.pushState({}, '', url.pathname)
+      window.dispatchEvent(new PopStateEvent('popstate'))
+      return true
+    }
+    return false
+  }
   const panelTrack = (name: string) => (what: string) => void track({ name, anon: anonId(), props: what }).catch(() => undefined)
   const gs = gymRef.current?.getState()
   const certFocus = panel?.startsWith('cert:') ? Number(panel.split(':')[1]) : null
@@ -717,6 +744,13 @@ export default function App() {
           </div>
         </div>
       )}
+      <HelpAssistant
+        key={conversationAccount ?? (authed ? 'auth-loading' : 'guest')}
+        authed={authed}
+        hidden={!mounted || modal !== 'none' || termsOpen || (onboard && !authed) || !!notice || (authed && !privacySettings)}
+        askAi={authed ? question=>askHelp({question}) : undefined}
+        onNavigate={navigateHelp}
+      />
       {modal === 'admin' && isAdmin && (
         <AdminDashboard
           onClose={() => {
