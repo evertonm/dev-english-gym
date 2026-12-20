@@ -33,6 +33,11 @@ export function PlansView({ authed, onClose, onLogin, status, quota, services, r
   const [registered, setRegistered] = useState(false)
   const [error, setError] = useState('')
   const [arrival] = useState(() => returned ?? new URLSearchParams(location.search).get('checkout'))
+  useEffect(() => {
+    if (location.hash !== '#pagamentos-ajuda') return
+    const frame = requestAnimationFrame(()=>document.getElementById('pagamentos-ajuda')?.scrollIntoView({block:'start'}))
+    return ()=>cancelAnimationFrame(frame)
+  }, [])
   const alive = useRef(true)
   const pending = useRef(false)
   useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])

@@ -5,6 +5,7 @@ import { ConvexReactClient, useConvexAuth } from 'convex/react'
 import App from './App'
 import { CertificatePage } from './features/CertificatePage'
 import { Landing } from './features/Landing'
+import { HelpAssistant } from './features/HelpAssistant'
 import { ErrorBoundary } from './ErrorBoundary'
 import { APP_HOME, legacyAppPath } from '../shared/routes'
 import './gym/gym.css'
@@ -26,6 +27,7 @@ function PublicLanding() {
         onStart={() => location.assign(APP_HOME)}
         onLogin={() => location.assign(APP_HOME + '?entrar=1')}
       />
+      <HelpAssistant landing />
     </div>
   )
 }
