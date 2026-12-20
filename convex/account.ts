@@ -1,8 +1,9 @@
 import { getAuthUserId } from "@convex-dev/auth/server"
-import { internalMutation, mutation, query } from "./_generated/server"
+import { internalAction, internalMutation, internalQuery, mutation, query } from "./_generated/server"
 import type { MutationCtx } from './_generated/server'
 import type { Id } from './_generated/dataModel'
-import { components } from './_generated/api'
+import { components, internal } from './_generated/api'
+import { emailConfigured, sendTransactionalEmail } from './ResendOTP'
 import { v } from 'convex/values'
 import { logEvent } from './analytics'
 import { encrypt, decrypt } from './crypto'
@@ -98,8 +99,8 @@ async function eraseUser(ctx: MutationCtx, userId: Id<'users'>) {
 
 const SUPPORT_SUBJECTS = ['refund','cancel','charge','payment','other']
 const supportStatus = v.union(v.literal('open'),v.literal('review'),v.literal('closed'))
-// Until password email verification is deployed, sensitive support data requires
-// a verified administrator without an unverified password sign-in path.
+// Keep the existing conservative restriction for sensitive support data, including legacy
+// password accounts and sessions that predate mandatory email verification.
 async function supportAdmin(ctx: Pick<QueryCtx,'db'>,id: Id<'users'>|null) {
   if(!id || !await isAdmin(ctx,id)) return false
   if(!(await ctx.db.get(id))?.emailVerificationTime) return false
@@ -117,6 +118,8 @@ export const submitPaymentSupport = mutation({
     const now=Date.now()
     if(recent.filter(t=>t.createdAt>now-86400000).length>=5)throw new Error('RATE_LIMIT')
     const ticket=await ctx.db.insert('supportTickets',{userId:id,email:await encrypt(email),phone:await encrypt(phone),subject:args.subject,message:await encrypt(message),status:'open',createdAt:now,updatedAt:now})
+    // Save the request first. Mail is a background notification, not a condition for accepting the ticket.
+    if (emailConfigured()) await ctx.scheduler.runAfter(0, internal.account.notifyPaymentSupport, { id: ticket })
     return {id:ticket,createdAt:now}
   }
 })
@@ -149,4 +152,36 @@ export const updatePaymentSupport = mutation({
     await ctx.db.patch(ticket._id,{status:args.status,reply:args.reply.trim()?await encrypt(args.reply.trim()):undefined,updatedAt:Date.now()})
     return true
   }
+})
+
+ 
+// Only a verified account's own email receives the receipt; never mail an arbitrary form address.
+export const paymentSupportMailContext = internalQuery({
+  args: { id: v.id('supportTickets') },
+  handler: async (ctx, { id }): Promise<{ recipient: string | null } | null> => {
+    const ticket = await ctx.db.get(id)
+    if (!ticket) return null
+    const user = await ctx.db.get(ticket.userId)
+    return { recipient: user?.emailVerificationTime ? (user.email ?? null) : null }
+  },
+})
+export const notifyPaymentSupport = internalAction({
+  args: { id: v.id('supportTickets') },
+  handler: async (ctx, { id }): Promise<void> => {
+    const info: { recipient: string | null } | null = await ctx.runQuery(internal.account.paymentSupportMailContext, { id })
+    if (!info) return
+    const notify = async (to: string, subject: string, body: string, kind: string) => {
+      try {
+        await sendTransactionalEmail(to, subject, body, `support/${id}/${kind}`)
+      } catch {
+        // No contact or ticket content goes to logs. The ticket remains in the admin panel.
+        console.warn('Payment support email could not be delivered:', kind)
+      }
+    }
+    const admin = process.env.SUPPORT_NOTIFICATION_EMAIL?.trim() || 'everton.martins1995@gmail.com'
+    await notify(admin, 'Novo chamado de pagamentos | Dev English',
+      'Você recebeu uma nova solicitação de suporte. Acesse o painel administrativo para conferir os detalhes: https://dev-english.com/app/admin', 'admin')
+    if (info.recipient) await notify(info.recipient, 'Recebemos sua solicitação | Dev English',
+      'Sua solicitação de pagamentos ou reembolso foi registrada e será analisada. Você pode acompanhar o atendimento em https://dev-english.com/app/planos#pagamentos-ajuda. Este aviso não confirma um reembolso.', 'receipt')
+  },
 })

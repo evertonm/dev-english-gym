@@ -2,21 +2,23 @@ import { convexAuth } from "@convex-dev/auth/server";
 import { Password } from "@convex-dev/auth/providers/Password";
 import Google from "@auth/core/providers/google";
 import LinkedIn from "@auth/core/providers/linkedin";
-import { ResendOTP } from "./ResendOTP";
+import { ResendOTP, ResendPasswordReset } from "./ResendOTP";
 import type { MutationCtx } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
 
-// E-mail + password works without sending any e-mail, so it needs no domain.
-// ResendOTP (code by e-mail) stays configured for when a verified sending domain exists.
+// Use the built-in Convex Auth verification and reset flows, not a public standalone OTP provider.
 const EmailPassword = Password({
+  verify: ResendOTP,
+  reset: ResendPasswordReset,
   profile(params) {
     const email = String(params.email ?? "")
       .trim()
       .toLowerCase();
+    if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error("INVALID_EMAIL");
     return { email };
   },
   validatePasswordRequirements(password: string) {
-    if (password.length < 8) throw new Error("PASSWORD_TOO_SHORT");
+    if (typeof password !== "string" || password.length < 8) throw new Error("PASSWORD_TOO_SHORT");
   },
 });
 
@@ -32,7 +34,7 @@ const social = [
 ];
 
 export const { auth, signIn, signOut, store, isAuthenticated } = convexAuth({
-  providers: [EmailPassword, ResendOTP, ...social],
+  providers: [EmailPassword, ...social],
   callbacks: {
     // Keep the OAuth return on the exact app origin where the verifier was created.
     async redirect({ redirectTo }) {
@@ -45,8 +47,8 @@ export const { auth, signIn, signOut, store, isAuthenticated } = convexAuth({
     },
     // One person = one account, whatever the sign-in method.
     // Google / LinkedIn / e-mail code prove the address, so they join the account that
-    // already has that e-mail. Password sign-up proves nothing (no confirmation e-mail),
-    // so it may never take over an e-mail that already has an account.
+    // already has that e-mail. Password sign-up may not take over an existing account;
+    // verification is required before issuing a new password session.
     async createOrUpdateUser(anyCtx, args) {
       return await linkUser(anyCtx as unknown as MutationCtx, args);
     },

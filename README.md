@@ -4,7 +4,7 @@ Inglês de trabalho para desenvolvedores brasileiros: aulas curtas, treino de fr
 
 - **Frontend:** React 19 + Vite (`src/`). O app em si é um motor em DOM puro (`src/gym/engine.ts`) montado por `src/App.tsx`.
 - **Backend e banco:** Convex (`convex/`).
-- **Login:** código de 6 dígitos por e-mail, com Convex Auth + Resend.
+- **Login:** e-mail e senha com confirmação por código de 8 dígitos e recuperação de senha (Convex Auth + Resend); Google e LinkedIn quando configurados.
 - **IA:** OpenAI, com Gemini de reserva, chamados só pelo backend, com limites por usuário e para o app.
 - **Voz:** gravação no navegador, transcrição e áudio pelo backend; síntese do navegador como reserva. O uso dos provedores tem custo e limites próprios.
 
@@ -55,7 +55,8 @@ No painel do Convex, em **Settings → Environment Variables**, ou pelo terminal
 | Variável | Para quê |
 |---|---|
 | `AUTH_RESEND_KEY` | Chave da API do Resend (resend.com → API Keys) |
-| `AUTH_EMAIL_FROM` | Remetente, ex.: `Dev English <login@seudominio.com>` |
+| `AUTH_EMAIL_FROM` | Remetente verificado: `Dev English <contato@auth.dev-english.com>` |
+| `SUPPORT_NOTIFICATION_EMAIL` | Opcional. Destinatário dos avisos de novos chamados; padrão: e-mail de suporte já publicado. |
 | `OPENAI_API_KEY` | Chave do provedor principal de IA |
 | `OPENAI_MODEL` | Opcional. Padrão: `gpt-4.1-mini` |
 | `GEMINI_API_KEY` | Chave do Google AI Studio para a IA de reserva |
@@ -64,7 +65,7 @@ No painel do Convex, em **Settings → Environment Variables**, ou pelo terminal
 | `DATA_KEY` | Chave existente de 32 bytes em base64 para os textos criptografados. Preserve a chave já configurada |
 | `SITE_URL` | Endereço do site publicado, ex.: `https://devenglish.vercel.app` |
 
-> **Resend:** sem domínio verificado, o Resend só envia para o e-mail da sua própria conta (remetente `onboarding@resend.dev`). Para enviar para qualquer usuário, verifique um domínio em resend.com → Domains e use-o em `AUTH_EMAIL_FROM`.
+> **Resend:** configure `AUTH_RESEND_KEY` e `AUTH_EMAIL_FROM` no Convex Production (não na Vercel). Use o subdomínio verificado `auth.dev-english.com`. Cadastros e acessos por senha ainda não confirmados exigem código de 8 dígitos válido por 15 minutos; recuperação usa outro código e invalida sessões anteriores via Convex Auth. O suporte grava o chamado antes de enviar os avisos em segundo plano. O recibo vai somente ao e-mail verificado da conta, não ao contato digitado no formulário. Nenhum dado do chamado vai por e-mail.
 
 ## Publicar
 

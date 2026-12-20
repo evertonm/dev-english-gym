@@ -1,37 +1,55 @@
-import Resend from "@auth/core/providers/resend"
+import { Email } from "@convex-dev/auth/providers/Email";
 
-// 6-digit sign-in code sent by email through Resend.
-// Set AUTH_RESEND_KEY and AUTH_EMAIL_FROM (e.g. "Dev English <login@seudominio.com>") in the Convex dashboard.
-function generateOTP(length: number): string {
-  const digits = "0123456789"
-  const array = new Uint32Array(length)
-  crypto.getRandomValues(array)
-  return Array.from(array, (n) => digits[n % digits.length]).join("")
+// Only the backend reads the Resend credential and verified sender.
+export function emailConfigured() {
+  return Boolean(process.env.AUTH_RESEND_KEY?.trim() && process.env.AUTH_EMAIL_FROM?.trim())
 }
 
-export const ResendOTP = Resend({
-  id: "resend-otp",
-  apiKey: process.env.AUTH_RESEND_KEY,
-  maxAge: 60 * 15,
-  async generateVerificationToken() {
-    return generateOTP(6)
-  },
-  async sendVerificationRequest({ identifier: email, provider, token }) {
-    const res = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${provider.apiKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        from: process.env.AUTH_EMAIL_FROM ?? "Dev English <onboarding@resend.dev>",
-        to: [email],
-        subject: `Seu código do Dev English: ${token}`,
-        text: `Seu código para entrar no Dev English é ${token}.\n\nEle vale por 15 minutos. Se você não pediu este código, ignore este e-mail.`,
-      }),
-    })
-    if (!res.ok) {
-      throw new Error(`Could not send sign-in email (${res.status})`)
+export async function sendTransactionalEmail(to: string, subject: string, text: string, idempotencyKey?: string) {
+  if (!emailConfigured()) throw new Error("EMAIL_NOT_CONFIGURED")
+  const res = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${process.env.AUTH_RESEND_KEY}`,
+      "Content-Type": "application/json",
+      ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}),
+    },
+    body: JSON.stringify({ from: process.env.AUTH_EMAIL_FROM, to: [to], subject, text }),
+  })
+  if (!res.ok) throw new Error(`EMAIL_SEND_FAILED (${res.status})`)
+}
+
+// Uniformly distributed 8 decimal digits; reject bytes that would bias modulo 10.
+export function generateOTP(): string {
+  let result = ""
+  while (result.length < 8) {
+    const bytes = crypto.getRandomValues(new Uint8Array(8))
+    for (const byte of bytes) {
+      if (byte < 250) result += String(byte % 10)
+      if (result.length === 8) break
     }
+  }
+  return result
+}
+
+// Separate provider IDs prevent a reset code from being used as a confirmation code.
+// Email() binds the short verification code to the email supplied by the client.
+export const ResendOTP = Email({
+  id: "resend-confirm-email",
+  maxAge: 60 * 15,
+  async generateVerificationToken() { return generateOTP() },
+  async sendVerificationRequest({ identifier, token }) {
+    await sendTransactionalEmail(identifier, "Confirme seu e-mail | Dev English",
+      `Seu código de confirmação é: ${token}\n\nDigite-o no Dev English. Ele é válido por 15 minutos e só pode ser usado uma vez.\nNão compartilhe este código. Se não foi você quem solicitou, ignore este e-mail.`)
+  },
+})
+
+export const ResendPasswordReset = Email({
+  id: "resend-reset-password",
+  maxAge: 60 * 15,
+  async generateVerificationToken() { return generateOTP() },
+  async sendVerificationRequest({ identifier, token }) {
+    await sendTransactionalEmail(identifier, "Redefinição de senha | Dev English",
+      `Seu código para redefinir a senha é: ${token}\n\nDigite-o no Dev English. Ele é válido por 15 minutos e só pode ser usado uma vez.\nNão compartilhe este código. Se não foi você quem solicitou, ignore este e-mail.`)
   },
 })
