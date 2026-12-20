@@ -737,7 +737,9 @@ export default function App() {
 function LoginSheet({ limited, onClose }: { limited: boolean; onClose: () => void }) {
   const { signIn } = useAuthActions()
   const providers = useQuery(api.account.providers)
-  const [flow, setFlow] = useState<'signIn' | 'signUp'>(limited ? 'signUp' : 'signIn')
+  const [flow, setFlow] = useState<'signIn' | 'signUp' | 'email-verification' | 'reset' | 'reset-verification'>(limited ? 'signUp' : 'signIn')
+  const [email, setEmail] = useState('')
+  const [notice, setNotice] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const titleRef = useRef<HTMLParagraphElement>(null)
@@ -745,50 +747,90 @@ function LoginSheet({ limited, onClose }: { limited: boolean; onClose: () => voi
     titleRef.current?.focus({ preventScroll: true })
   }, [])
 
+  const initial = flow === 'signIn' || flow === 'signUp'
+  const signUp = flow === 'signUp'
+  const codeStep = flow === 'email-verification' || flow === 'reset-verification'
+  const resetStep = flow === 'reset' || flow === 'reset-verification'
+  const changeFlow = (next: typeof flow) => {
+    setError(null)
+    setNotice(null)
+    setFlow(next)
+  }
+
   const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
+    if (busy) return
     setError(null)
+    setNotice(null)
     const fd = new FormData(e.currentTarget)
-    const password = String(fd.get('password') ?? '')
-    if (password.length < 8) {
-      setError('A senha precisa ter pelo menos 8 caracteres.')
-      return
-    }
-    fd.set('email', String(fd.get('email') ?? '').trim().toLowerCase())
+    const address = email.trim().toLowerCase()
+    fd.set('email', address)
     fd.set('flow', flow)
+    if (codeStep) {
+      const code = String(fd.get('code') ?? '').trim()
+      if (!/^\d{8}$/.test(code)) {
+        setError('Digite os 8 números do código recebido.')
+        return
+      }
+      fd.set('code', code)
+    }
+    if (initial || flow === 'reset-verification') {
+      const password = String(fd.get(flow === 'reset-verification' ? 'newPassword' : 'password') ?? '')
+      if (password.length < 8) {
+        setError('A senha precisa ter pelo menos 8 caracteres.')
+        return
+      }
+    }
     setBusy(true)
     try {
-      markSignIn()
-      await signIn('password', fd)
+      if (flow !== 'reset') markSignIn()
+      const result = await signIn('password', fd)
+      if (result.signingIn) return
+      if (initial) {
+        setFlow('email-verification')
+        setNotice('Enviamos um código para seu e-mail. Confira também a caixa de spam.')
+      } else if (flow === 'reset') {
+        setFlow('reset-verification')
+        setNotice('Se este e-mail tiver cadastro com senha, você receberá um código. Confira também o spam.')
+      } else {
+        setError('Código inválido ou expirado. Solicite outro e tente novamente.')
+      }
     } catch (err) {
       const msg = String((err as Error)?.message ?? '')
-      if (flow === 'signUp' && /EMAIL_IN_USE/.test(msg)) {
-        setError('Esse e-mail já tem conta (talvez criada com Google ou LinkedIn). Entre pelo mesmo botão que usou antes.')
-      } else if (flow === 'signUp' && /already exists/i.test(msg)) {
-        setError('Esse e-mail já tem conta. Toque em "Já tenho conta" e entre com sua senha.')
+      if (flow === 'signUp' && /EMAIL_IN_USE|already exists/i.test(msg)) {
+        setError('Esse e-mail já tem conta. Entre com sua senha ou com o Google/LinkedIn usado antes.')
+      } else if (flow === 'reset') {
+        // Do not distinguish unknown accounts from mail delivery failures.
+        setFlow('reset-verification')
+        setNotice('Se este e-mail tiver cadastro com senha, você receberá um código. Confira também o spam.')
+      } else if (codeStep) {
+        setError('Código inválido ou expirado. Confira o e-mail ou solicite outro código.')
       } else if (flow === 'signUp') {
-        setError('Não consegui criar a conta. Confira o e-mail e tente de novo.')
+        setError('Não consegui concluir o cadastro. Se a conta já foi criada, tente entrar para receber o código.')
       } else {
-        setError('E-mail ou senha incorretos.')
+        setError('Não consegui entrar. Confira e-mail e senha ou tente recuperar o acesso.')
       }
+    } finally {
       setBusy(false)
     }
   }
 
-  const signUp = flow === 'signUp'
-  const title = limited ? 'Salve seu progresso e continue treinando' : signUp ? 'Criar conta grátis' : 'Entrar'
+  const title = flow === 'email-verification' ? 'Confirme seu e-mail'
+    : flow === 'reset' ? 'Recuperar senha'
+    : flow === 'reset-verification' ? 'Definir nova senha'
+    : limited ? 'Salve seu progresso e continue treinando' : signUp ? 'Criar conta grátis' : 'Entrar'
   return (
     <div className="sheet-bg login-sheet-bg" role="dialog" aria-label={title} aria-modal="true" onKeyDown={(event) => {
       if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); onClose() }
     }}>
       <div className="sheet">
         <p className="sheet-title" ref={titleRef} tabIndex={-1}>{title}</p>
-        {limited && (
+        {limited && initial && (
           <p className="note">
             Você concluiu suas {GUEST_PRACTICE_LIMIT} atividades grátis. Crie uma conta em poucos passos para guardar seu XP e continuar de onde parou.
           </p>
         )}
-        {(providers?.google || providers?.linkedin) && (
+        {initial && (providers?.google || providers?.linkedin) && (
           <div className="social">
             {providers?.google && (
               <button className="btn social-btn" type="button" onClick={() => {
@@ -812,32 +854,41 @@ function LoginSheet({ limited, onClose }: { limited: boolean; onClose: () => voi
           </div>
         )}
         <form onSubmit={submit} className="sheet-form">
-          {!limited && <p className="note">Salve seu progresso em qualquer aparelho e converse com a IA.</p>}
-          <input name="email" type="email" required autoComplete="email" placeholder="seu@email.com" aria-label="E-mail" />
-          <input
-            name="password"
+          {initial && !limited && <p className="note">Salve seu progresso em qualquer aparelho e converse com a IA.</p>}
+          {codeStep ? <p className="note">E-mail: <strong>{email}</strong>. O código vale por 15 minutos.</p> :
+            <input name="email" type="email" required autoComplete="email" autoCorrect="off" autoCapitalize="none" spellCheck={false} placeholder="seu@email.com" aria-label="E-mail" value={email} onChange={e=>setEmail(e.target.value)} disabled={busy} />}
+          {codeStep && <input key={flow} name="code" type="text" inputMode="numeric" autoComplete="one-time-code" autoCorrect="off" autoCapitalize="none" spellCheck={false} required pattern="[0-9]{8}" maxLength={8} placeholder="Código de 8 dígitos" aria-label="Código de verificação" disabled={busy} />}
+          {(initial || flow === 'reset-verification') && <input
+            key={flow}
+            name={flow === 'reset-verification' ? 'newPassword' : 'password'}
             type="password"
             required
             minLength={8}
-            autoComplete={signUp ? 'new-password' : 'current-password'}
-            placeholder={signUp ? 'Crie uma senha (mín. 8 caracteres)' : 'Sua senha'}
-            aria-label="Senha"
-          />
+            autoComplete={signUp || resetStep ? 'new-password' : 'current-password'}
+            autoCorrect="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            placeholder={signUp ? 'Crie uma senha (mín. 8 caracteres)' : resetStep ? 'Nova senha (mín. 8 caracteres)' : 'Sua senha'}
+            aria-label={resetStep ? 'Nova senha' : 'Senha'}
+            disabled={busy}
+          />}
           <button className="btn" type="submit" disabled={busy}>
-            {busy ? (signUp ? 'Criando…' : 'Entrando…') : signUp ? 'Criar conta' : 'Entrar'}
+            {busy ? 'Aguarde…' : flow === 'reset' ? 'Enviar código' : flow === 'reset-verification' ? 'Salvar nova senha' : codeStep ? 'Confirmar e-mail' : signUp ? 'Criar conta' : 'Entrar'}
           </button>
-          <button
-            className="link"
-            type="button"
-            onClick={() => {
-              setFlow(signUp ? 'signIn' : 'signUp')
-              setError(null)
-            }}
-          >
-            {signUp ? 'Já tenho conta' : 'Não tem conta? Criar agora'}
-          </button>
+          {initial ? <>
+            <button className="link" type="button" disabled={busy} onClick={() => changeFlow(signUp ? 'signIn' : 'signUp')}>
+              {signUp ? 'Já tenho conta' : 'Não tem conta? Criar agora'}
+            </button>
+            {!signUp && <button className="link" type="button" disabled={busy} onClick={() => changeFlow('reset')}>Esqueci minha senha</button>}
+          </> : <>
+            {codeStep && <button className="link" type="button" disabled={busy} onClick={() => changeFlow(resetStep ? 'reset' : 'signIn')}>
+              {resetStep ? 'Solicitar outro código' : 'Entrar novamente para receber outro código'}
+            </button>}
+            <button className="link" type="button" disabled={busy} onClick={() => changeFlow('signIn')}>Voltar ao login</button>
+          </>}
         </form>
-        {error && <p className="err">{error}</p>}
+        {notice && <p className="note" role="status">{notice}</p>}
+        {error && <p className="err" role="alert">{error}</p>}
         <button className="btn alt" type="button" onClick={onClose}>
           Agora não
         </button>
