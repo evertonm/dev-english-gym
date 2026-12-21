@@ -10,6 +10,8 @@ import type { BillingStatus } from '../shared/billing'
 import { liveSubscription, PREMIUM_OFFER, safeStripeUrl } from '../shared/billing'
 import { billingOrigin, premiumDailyLimit, premiumPriceIds, stripeConfigured, STRIPE_API_VERSION, userBilling } from './billingAccess'
 
+import { isAdmin } from './admin'
+
 type LinkResult = { ok: true; url: string } | { ok: false; code: string }
 const sdk = () => new Stripe(process.env.STRIPE_SECRET_KEY!, { apiVersion: STRIPE_API_VERSION, httpClient: Stripe.createFetchHttpClient(), timeout: 12000, maxNetworkRetries: 1 })
 const client = () => new StripeSubscriptions(components.stripe, { apiVersion: STRIPE_API_VERSION })
@@ -249,5 +251,50 @@ export const deleteAccount = action({
     }
     await ctx.runMutation(internal.account.eraseAccountData, { userId })
     return { ok: true }
+  },
+})
+
+// Diagnostics are deliberately limited to flags; never return credentials or raw provider errors.
+async function authorizedBillingAdmin(ctx: import('./_generated/server').QueryCtx) {
+  const id = await getAuthUserId(ctx)
+  if (!id || !await isAdmin(ctx, id)) return false
+  const user = await ctx.db.get(id)
+  return !!user?.emailVerificationTime
+}
+
+export const mayValidateReadiness = internalQuery({
+  args: {},
+  handler: authorizedBillingAdmin,
+})
+
+export const adminReadiness = query({
+  args: {},
+  handler: async ctx => {
+    if (!await authorizedBillingAdmin(ctx)) return null
+    const key = process.env.STRIPE_SECRET_KEY ?? ''
+    const priceId = process.env.STRIPE_PRICE_ID ?? ''
+    const priceSet = /^price_[a-zA-Z0-9_]+$/.test(priceId)
+    const catalog = priceSet ? await ctx.db.query('stripeCatalog').withIndex('by_price', q => q.eq('priceId', priceId)).unique() : null
+    let originOk = false
+    try { originOk = billingOrigin() === 'https://dev-english.com' } catch { /* invalid origin */ }
+    return {
+      secret: /^(sk|rk)_(live|test)_/.test(key),
+      live: /^(sk|rk)_live_/.test(key),
+      webhook: /^whsec_/.test(process.env.STRIPE_WEBHOOK_SECRET ?? ''),
+      price: priceSet,
+      enabled: process.env.STRIPE_CHECKOUT_ENABLED === 'true',
+      catalog: !!catalog && catalog.livemode && catalog.amount === PREMIUM_OFFER.amount && catalog.currency === PREMIUM_OFFER.currency && catalog.intervalCount === 1,
+      lastValidated: catalog?.validatedAt ?? null,
+      originOk,
+    }
+  },
+})
+
+export const validateReadiness = action({
+  args: {},
+  handler: async (ctx): Promise<{ ok: boolean }> => {
+    if (!await ctx.runQuery(internal.billing.mayValidateReadiness, {})) return { ok: false }
+    if (!/^(sk|rk)_live_/.test(process.env.STRIPE_SECRET_KEY ?? '') || !stripeConfigured()) return { ok: false }
+    try { return await ctx.runAction(internal.billing.syncCatalog, {}) } catch { return { ok: false } }
   },
 })
