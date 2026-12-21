@@ -121,7 +121,7 @@
   backdrop-filter: blur(18px) saturate(160%);
   box-shadow: inset 0 1px 0 #d1e4ff43, 0 10px 35px #02071698;
 }
-.gym .lp .lp-product-rail button { padding: 8px 12px; min-height: 44px; white-space: nowrap; border-radius: 8px; color: #f1f5ff }
+.gym .lp .lp-product-rail button { padding: 8px 12px; min-height: 44px; text-align: center; white-space: nowrap; border-radius: 8px; color: #f1f5ff }
 .gym .lp .lp-product-rail button[aria-pressed="true"] { background: #d8e9ff; color: #101e38; outline-color: #dbe9ff; box-shadow: inset 0 1px 0 #fff, 0 0 18px #a7ceff65 }
 .gym .lp .lp-product-rail button:hover:not([aria-pressed="true"]) { background: #b0c8fb32 }
 .lp-product-deck {
