@@ -1339,3 +1339,12 @@ html,body,#root{height:100%;margin:0}
 .gym .daily-step-dot{display:grid;place-items:center;min-width:21px;height:21px;border:1px solid currentColor;border-radius:50%;font-size:11px;font-weight:900}
 
 .gym .sheet-bg.login-sheet-bg{z-index:50}
+/* The title receives initial focus without opening the mobile keyboard. */
+.gym .login-sheet-bg .sheet-title:focus{outline:none}
+@media (max-height:780px){
+  .gym .login-sheet-bg .sheet{padding-block:16px calc(16px + env(safe-area-inset-bottom));gap:8px}
+  .gym .login-sheet-bg .sheet-form{gap:8px}
+  .gym .login-sheet-bg .social{margin-bottom:0}
+  .gym .login-sheet-bg input{padding-block:9px}
+  .gym .login-sheet-bg .legal{margin-top:0}
+}
