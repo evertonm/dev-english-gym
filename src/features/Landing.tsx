@@ -43,7 +43,7 @@ const worlds = [
 ] as const
 
 const sections = [
-  ['#recursos', 'Recursos'],
+  ['#desafio', '90 dias'],
   ['#conversacao', 'Conversação'],
   ['#trilha', 'Trilha'],
   ['#duvidas', 'Dúvidas'],
@@ -65,6 +65,7 @@ const steps = [
 ] as const
 
 const questions = [
+  ['Vou ficar fluente em 90 dias?', 'Os 90 dias são uma meta de prática e não uma garantia de fluência. Com 10 minutos por dia, você terá 15 horas de treino. Seu avanço depende do nível inicial, da frequência e da prática; adapte o roteiro ao seu ritmo.'],
   ['Preciso criar conta para experimentar?', `Você pode fazer ${GUEST_PRACTICE_LIMIT} atividades sem login. Depois, crie sua conta para guardar o progresso e continuar.`],
   ['Qual nível de inglês eu preciso ter?', 'A trilha vai do A2 ao C2. O teste de nível ajuda a escolher por onde começar.'],
   ['O que acontece se eu errar uma resposta?', 'Você recebe feedback com uma forma mais natural de responder. Na demonstração, pode testar a outra opção na hora.'],
@@ -135,11 +136,52 @@ function StartButton({ onStart }: { onStart: () => void }) {
   )
 }
 
+const challenge = [
+  { period: 'Dias 1–30', goal: 'Destrave o básico', description: 'Pratique sua apresentação, updates de daily e como pedir ajuda quando estiver bloqueado.', example: 'Yesterday I fixed a bug. Today I’ll add tests.', href: '/app/ajuda', action: 'Montar meu plano' },
+  { period: 'Dias 31–60', goal: 'Converse com o time', description: 'Ensaie reuniões, explique problemas, responda a code reviews e pratique conversação por voz ou texto.', example: 'Could you walk me through this change?', href: '/app/conversa', action: 'Treinar conversação' },
+  { period: 'Dias 61–90', goal: 'Prepare sua próxima entrevista', description: 'Conte sua experiência, explique decisões técnicas e simule entrevistas internacionais com IA.', example: 'Let me explain the trade-offs.', href: '/app/entrevista', action: 'Simular uma entrevista' },
+] as const
+
+function ChallengeRoadmap({ onStart }: { onStart: () => void }) {
+  return (
+    <section className="lp-wrap lp-challenge" id="desafio" aria-labelledby="challenge-title">
+      <div className="lp-challenge-head">
+        <div>
+          <h2 id="challenge-title" className="heading-2">90 dias. Um objetivo real.</h2>
+          <p className="body-2">Um roteiro sugerido para sair da teoria e praticar o inglês que você precisa em um time de tecnologia.</p>
+        </div>
+        <div className="lp-challenge-duration">
+          <strong>10 min</strong><span>por dia · 15 horas em 90 dias</span>
+        </div>
+      </div>
+      <ol className="lp-challenge-grid">
+        {challenge.map(phase => (
+          <li key={phase.period}>
+            <p className="lp-challenge-period caption-3">{phase.period}</p>
+            <h3 className="heading-6">{phase.goal}</h3>
+            <p className="body-5">{phase.description}</p>
+            <p className="lp-challenge-example body-4" lang="en">“{phase.example}”</p>
+            <a href={phase.href} className="button-sm">{phase.action} <span aria-hidden="true">↗</span></a>
+          </li>
+        ))}
+      </ol>
+      <div className="lp-challenge-bottom">
+        <div>
+          <p className="body-1">Comece grátis. Evolua no seu ritmo.</p>
+          <p className="caption-1">A trilha e a revisão são gratuitas. A IA exige conta e tem cotas; <a href="/app/planos">consulte os planos</a>.</p>
+          <p className="caption-1">O desafio é uma meta de prática, não uma garantia de fluência. Resultados variam conforme seu nível e dedicação.</p>
+        </div>
+        <StartButton onStart={onStart} />
+      </div>
+    </section>
+  )
+}
+
 function ConversationFeature() {
   return (
     <section className="lp-wrap lp-conversation" id="conversacao" aria-labelledby="conversation-title" data-lp-reveal>
       <div className="lp-conversation-copy">
-        <h2 id="conversation-title" className="heading-2">Converse em inglês com a IA.</h2>
+        <h2 id="conversation-title" className="heading-2">A próxima daily pode ser em inglês.</h2>
         <p className="body-2">Simule conversas de trabalho por voz ou texto, receba sugestões de inglês e pratique situações que fazem parte da rotina de um time internacional.</p>
         <div className="lp-conversation-action">
           <a className="lp-button button-md" href={APP_TABS.chat}>Ir para conversação <span className="lp-arrow" aria-hidden="true">↗</span></a>
@@ -348,12 +390,13 @@ export function Landing({ onStart, onLogin }: { onStart: () => void; onLogin: ()
 
       <main id="lp-main" tabIndex={-1}>
         <LandingIntro action={<StartButton onStart={onStart} />} />
+        <ChallengeRoadmap onStart={onStart} />
 
         <section className="lp-wrap lp-resources" id="recursos" aria-labelledby="resources-title" data-lp-reveal>
           <div className="lp-section-intro">
             <p className="caption-3">APRENDA. PRATIQUE. EVOLUA.</p>
-            <h2 id="resources-title" className="heading-2">Tudo para levar seu inglês ao próximo nível.</h2>
-            <p className="body-2">Do plano de estudos ao inglês de uma entrevista internacional, escolha o que precisa treinar hoje.</p>
+            <h2 id="resources-title" className="heading-2">Não decore inglês. Use inglês no seu trabalho.</h2>
+            <p className="body-2">Pratique comunicação técnica, receba feedback e siga uma trilha que acompanha sua evolução.</p>
           </div>
           <div className="lp-resource-grid">
             {features.map(feature => <article className="lp-resource" key={feature.number}>
@@ -406,7 +449,7 @@ export function Landing({ onStart, onLogin }: { onStart: () => void; onLogin: ()
         <section className="lp-wrap lp-end-wrap" aria-labelledby="finish-title">
           <div className="lp-end lp-glass-panel">
             <div>
-              <h2 id="finish-title" className="heading-2">Seu próximo passo começa aqui.</h2>
+              <h2 id="finish-title" className="heading-2">Sua carreira global começa com o primeiro treino.</h2>
               <p className="body-2">Experimente {GUEST_PRACTICE_LIMIT} atividades sem login ou faça o teste gratuito de inglês técnico.</p>
             </div>
             <StartButton onStart={onStart} />
