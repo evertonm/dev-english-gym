@@ -160,14 +160,14 @@ export function LandingIntro({ action }: { action: ReactNode }) {
   return (
     <section className="lp-product-intro" aria-labelledby="hero-title">
       <div className="lp-wrap lp-product-copy">
-        <h1 id="hero-title">Inglês para devs.<br className="lp-title-break" /> <strong>Da daily à vaga na gringa.</strong></h1>
+        <h1 id="hero-title">Desafio de 90 dias: <br className="lp-title-break" /><strong>fale inglês no trabalho.</strong></h1>
         <div>
-          <p className="body-2">Monte seu plano de estudos, treine entrevistas internacionais e converse com IA. Aprenda inglês com situações reais da tecnologia.</p>
+          <p className="body-2">Treine 10 minutos por dia para ganhar confiança nas dailies, explicar seu código e se preparar para entrevistas na gringa. Inglês feito para quem desenvolve.</p>
           <div className="lp-product-actions">
             {action}
             <a href="/teste-ingles-dev" className="button-sm">Testar meu inglês <span aria-hidden="true">↗</span></a>
           </div>
-          <p className="caption-1">{GUEST_PRACTICE_LIMIT} atividades sem login.</p>
+          <p className="caption-1">{GUEST_PRACTICE_LIMIT} atividades sem login. <a className="lp-challenge-link" href="#desafio">Veja o roteiro de 90 dias.</a></p>
         </div>
       </div>
       <section ref={tour} className="lp-wrap lp-product-tour" data-view={view.id} aria-label="Conheça o Dev English por dentro">
