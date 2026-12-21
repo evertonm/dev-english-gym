@@ -52,7 +52,5 @@ export function nextAiTier(xp: number): { xp: number; limit: number; rank: strin
 // Most XP an account can gain in one server day. A very active day with the 2x streak bonus
 // stays well under it; it stops a tampered client from jumping straight to the top rank.
 export const MAX_XP_GAIN_PER_DAY = 3000
-// Most XP accepted when an account's progress is saved for the first time (device progress merged on sign-in).
-export const MAX_XP_FIRST_SAVE = 3000
 
 export const utcDay = () => new Date().toISOString().slice(0, 10)

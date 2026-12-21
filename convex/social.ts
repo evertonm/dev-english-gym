@@ -5,6 +5,7 @@ import { getAuthUserId } from "@convex-dev/auth/server"
 import type { Doc, Id } from "./_generated/dataModel"
 import { logEvent } from "./analytics"
 
+import { CERT_WORLDS } from '../src/gym/worlds'
 import { prevWeek, weekEnds, weekKey } from "../shared/week"
 export { weekKey }
 
@@ -68,7 +69,7 @@ async function startDivision(ctx: QueryCtx, userId: Id<"users">, week: string): 
   return prev.div
 }
 
-// Called from progress.save with the XP the server accepted.
+// Called by the grading logic with the XP the server accepted.
 export async function addWeeklyXp(ctx: MutationCtx, userId: Id<"users">, gain: number) {
   if (!(gain > 0)) return
   if ((await ctx.db.get(userId))?.leaguePrivate) return
@@ -169,16 +170,16 @@ export const issueCertificate = mutation({
   handler: async (ctx, { world, name }) => {
     const userId = await getAuthUserId(ctx)
     if (!userId) return { ok: false as const, code: "UNAUTHENTICATED" }
-    const w = Math.round(world)
+    const w = world
     const full = name.normalize("NFC").replace(/[^\p{L} '.-]/gu, "").replace(/\s+/g, " ").trim().slice(0, 60)
-    if (!(w >= 0 && w <= 20) || full.split(" ").length < 2 || full.length < 5) return { ok: false as const, code: "BAD_INPUT" }
+    if (!(Number.isInteger(w) && w >= 0 && w < CERT_WORLDS) || full.split(" ").length < 2 || full.length < 5) return { ok: false as const, code: "BAD_INPUT" }
     const p = await ctx.db.query("progress").withIndex("by_user", (q) => q.eq("userId", userId)).unique()
-    if (!p?.board?.[`w${w}t15`]) return { ok: false as const, code: "NOT_DONE" }
     const old = await ctx.db.query("certificates").withIndex("by_user", (q) => q.eq("userId", userId).eq("world", w)).unique()
     if (old) {
       if (old.name !== full) await ctx.db.patch(old._id, { name: full })
       return { ok: true as const, code: old.code }
     }
+    if (!p?.verifiedBosses?.includes(w)) return { ok: false as const, code: "NOT_DONE" }
     let code = randomCode(10)
     while (await ctx.db.query("certificates").withIndex("by_code", (q) => q.eq("code", code)).first()) code = randomCode(10)
     await ctx.db.insert("certificates", { code, userId, world: w, name: full, ts: Date.now() })

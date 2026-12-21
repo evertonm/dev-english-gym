@@ -9,9 +9,10 @@ export type AssessedFeedback = LearningFeedback & { xp: number; totalXp: number;
 type AiResponse = { ok: true; text: string } | { ok: false; code: string }
 type Deps = {
   root: HTMLElement; progress: () => LearningProgress; level: () => number
+  demo?: () => boolean
   patch: (p: Partial<LearningProgress>) => void; authed: () => boolean; allow: (id: string) => boolean
   account?: () => string | null
-  open: () => void; close: () => void; complete: (id: string) => void
+  open: () => void; close: () => void; complete: (id: string, answer: string, choice: string) => void
   assess: (id: string, text: string, level: number) => Promise<AiResponse>
   reviews: () => ReviewItem[]; review: (id: string, ok: boolean) => void
   addMistake: (wrong: string, better: string, tip: string, prompt?: string, answer?: string) => void
@@ -52,6 +53,7 @@ export function createJourney(deps: Deps) {
   const plan = (): DailyMission => {
     const p = deps.progress(), saved = cleanDailyMission(p.dailyMission)
     if (saved?.day === day()) return saved
+    if (deps.demo?.()) return {day: day(),missionId:'daily-login',steps:0}
     return { day: day(), missionId: selectMission(deps.level(), purposeOf(p.purpose), p.missionEvidence ?? {}, day()).id, steps: 0 }
   }
   const mark = (bit: number) => {
@@ -185,7 +187,7 @@ export function createJourney(deps: Deps) {
     }
     if (action === 'retry') { s.previousScore = s.feedback?.score ?? s.previousScore; s.feedback = undefined; s.compared = false; s.error = '' }
     if (action === 'finish' && s.stage === 'apply' && (s.feedback || s.compared)) {
-      mark(4); deps.complete(s.mission.id); s.stage = 'done'; deps.track('mission_completed', s.mission.id)
+      mark(4); deps.complete(s.mission.id, s.answer, s.options[s.selected ?? -1] ?? ''); s.stage = 'done'; deps.track('mission_completed', s.mission.id)
     }
     deps.stopSpeech()
     render()

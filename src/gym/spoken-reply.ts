@@ -1,15 +1,9 @@
 export type ReplyPhase = 'waiting' | 'speaking' | 'opening' | 'recording' | 'transcribing' | 'ready'
 type Transcription = { ok: boolean; text?: string; code?: string }
 
-const MUTE_KEY = 'devenglish-coach-muted'
-
-export function coachMuted() {
-  try { return localStorage.getItem(MUTE_KEY) === '1' } catch { return false }
-}
-
-export function setCoachMuted(muted: boolean) {
-  try { localStorage.setItem(MUTE_KEY, muted ? '1' : '0') } catch { /* storage unavailable */ }
-}
+let mutedForVisit=false
+export function coachMuted() { return mutedForVisit }
+export function setCoachMuted(muted:boolean) { mutedForVisit=muted }
 
 export function replyControls(phase: ReplyPhase, hasMicrophone: boolean) {
   return { canRecord: phase === 'ready' && hasMicrophone, canStop: phase === 'recording', canType: phase === 'ready' }

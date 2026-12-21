@@ -1,3 +1,4 @@
+import { practiceCredit } from './progress'
 import { query, mutation } from "./_generated/server"
 import { v } from "convex/values"
 import { getAuthUserId } from "@convex-dev/auth/server"
@@ -95,6 +96,7 @@ export const review = mutation({
     const m = await ctx.db.get(id)
     if (!m || m.userId !== userId) return { ok: false as const, code: "NOT_FOUND" as const }
     if (m.due > Date.now()) return { ok: false as const, code: 'NOT_DUE' as const }
+    await practiceCredit(ctx,userId,'reviews')
     if (ok && m.reps >= 5) {
       // Learned: right 6 times in a row, spaced out over weeks.
       await ctx.db.delete(id)

@@ -66,7 +66,7 @@ export const exportAccount = query({
     const p=await ctx.db.query("progress").withIndex("by_user",q=>q.eq("userId",id)).unique()
     const profile=await ctx.db.query("profiles").withIndex("by_user",q=>q.eq("userId",id)).unique()
     const missionEvidence=p?.missionEvidence?Object.fromEntries(await Promise.all(Object.entries(p.missionEvidence).map(async ([key,e])=>[key,{...e,firstAnswer:e.firstAnswer?await decrypt(e.firstAnswer):undefined,lastAnswer:e.lastAnswer?await decrypt(e.lastAnswer):undefined}]))):{}
-    return { account:{email:u.email,createdAt:u._creationTime,termsVersion:u.termsVersion,termsAcceptedAt:u.termsAcceptedAt,leaguePrivate:!!u.leaguePrivate,premiumUntil:u.premiumUntil,premiumInterestAt:u.premiumInterestAt}, progress:p?{...p,missionEvidence}:null, profile:profile?{nick:profile.nick,refCode:profile.refCode,refCount:profile.refCount,referred:!!(profile.refBy||profile.refClaimed),bonusUntil:profile.bonusUntil}:null }
+    return { account:{email:u.email,createdAt:u._creationTime,termsVersion:u.termsVersion,termsAcceptedAt:u.termsAcceptedAt,leaguePrivate:!!u.leaguePrivate,premiumUntil:u.premiumUntil,premiumInterestAt:u.premiumInterestAt}, progress:p?{...p,practiceAttempt:undefined,missionEvidence}:null, profile:profile?{nick:profile.nick,refCode:profile.refCode,refCount:profile.refCount,referred:!!(profile.refBy||profile.refClaimed),bonusUntil:profile.bonusUntil}:null }
   }
 })
 export const exportPage = query({

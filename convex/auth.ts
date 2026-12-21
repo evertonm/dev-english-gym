@@ -24,12 +24,16 @@ const EmailPassword = Password({
 
 // Social sign-in turns on only when its credentials are set in the Convex dashboard:
 // AUTH_GOOGLE_ID / AUTH_GOOGLE_SECRET and AUTH_LINKEDIN_ID / AUTH_LINKEDIN_SECRET.
+function verifiedProfile(profile: Record<string,unknown>){
+  if(typeof profile.sub!=='string'||!profile.sub||typeof profile.email!=='string'||profile.email_verified!==true)throw new Error('UNVERIFIED_EMAIL')
+  return {id:profile.sub,email:profile.email,emailVerified:true}
+}
 const social = [
   ...(process.env.AUTH_GOOGLE_ID && process.env.AUTH_GOOGLE_SECRET
-    ? [Google]
+    ? [Google({profile:verifiedProfile})]
     : []),
   ...(process.env.AUTH_LINKEDIN_ID && process.env.AUTH_LINKEDIN_SECRET
-    ? [LinkedIn]
+    ? [LinkedIn({profile:verifiedProfile})]
     : []),
 ];
 
@@ -38,7 +42,7 @@ export const { auth, signIn, signOut, store, isAuthenticated } = convexAuth({
   callbacks: {
     // Keep the OAuth return on the exact app origin where the verifier was created.
     async redirect({ redirectTo }) {
-      const allowed = new Set(['https://dev-english.com', 'https://dev-english-br.vercel.app', 'https://dev-english-gym-sepia.vercel.app']);
+      const allowed = new Set(['https://dev-english.com','https://www.dev-english.com', 'https://dev-english-br.vercel.app', 'https://dev-english-gym-sepia.vercel.app']);
       const base = 'https://dev-english.com';
       if (typeof redirectTo !== 'string' || !redirectTo || /[\\\\\u0000-\u0020]/.test(redirectTo) || redirectTo.startsWith('//')) throw new Error('Invalid redirect destination');
       const url = new URL(redirectTo, base);
@@ -65,8 +69,10 @@ export async function linkUser(
 ): Promise<Id<"users">> {
   {
     const type = args.provider.type;
-    const trusted = type === "oauth" || type === "oidc" || type === "email";
+
     const p = args.profile as Record<string, unknown>;
+    const trusted = p.emailVerified === true;
+    if((type==='oauth'||type==='oidc')&&!trusted)throw new Error('UNVERIFIED_EMAIL')
     const email =
       typeof p.email === "string" ? p.email.trim().toLowerCase() : undefined;
     const extra: { name?: string; image?: string } = {};
@@ -167,6 +173,7 @@ async function mergeUser(ctx: MutationCtx, from: Id<"users">, to: Id<"users">) {
     if (same) {
       await ctx.db.patch(same._id, {
         count: same.count + u.count,
+        tts: (same.tts ?? 0) + (u.tts ?? 0),
         stt: (same.stt ?? 0) + (u.stt ?? 0),
         inputTokens:(same.inputTokens??0)+(u.inputTokens??0),outputTokens:(same.outputTokens??0)+(u.outputTokens??0),textCostMicros:(same.textCostMicros??0)+(u.textCostMicros??0),measuredCalls:(same.measuredCalls??0)+(u.measuredCalls??0),
       });

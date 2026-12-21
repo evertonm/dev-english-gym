@@ -49,7 +49,10 @@ export function PrivacyPanel({authed,onClose,onLogin,onDelete,onDisablePush}:{au
     </div>
     <div className="card">
       <h3>Voz e microfone</h3>
-      <label style={{display:'flex',alignItems:'center',gap:8}}><input type="checkbox" checked={voiceOff} onChange={e=>{setVoiceOff(e.target.checked);setVoiceDisabled(e.target.checked)}}/> Desativar narração e voz gerada neste aparelho</label>
+      <label style={{display:'flex',alignItems:'center',gap:8}}><input type="checkbox" checked={voiceOff} disabled={busy} onChange={e=>{
+        const disabled=e.target.checked
+        void run(async()=>{try{await setVoiceDisabled(disabled)}finally{setVoiceOff(voiceDisabled())}},'Preferência de voz atualizada.')
+      }}/> Desativar narração e voz gerada neste aparelho</label>
       <p className="note">Para revogar o microfone, use as permissões do site no navegador. Só grave quando desejar praticar. Ao enviar texto ou áudio para IA, evite dados pessoais, credenciais e informações confidenciais.</p>
     </div>
     <div className="card">

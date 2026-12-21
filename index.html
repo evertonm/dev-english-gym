@@ -16,15 +16,6 @@
     <meta name="twitter:card" content="summary_large_image" />
     <script type="application/ld+json">{"@context":"https://schema.org","@type":"Course","name":"Dev English: inglês para desenvolvedores","description":"Curso livre de inglês para desenvolvedores brasileiros, do A2 ao C2, com plano de estudos, entrevistas simuladas, conversação com IA e correção de mensagens de trabalho.","inLanguage":"pt-BR","isAccessibleForFree":true,"provider":{"@type":"Organization","name":"Dev English","url":"https://dev-english.com/"}}</script>
     <meta name="theme-color" content="#081126" />
-    <script>
-      try {
-        var savedTheme = localStorage.getItem('devenglish-theme')
-        if (savedTheme === 'light' || (savedTheme === 'auto' && !matchMedia('(prefers-color-scheme: dark)').matches)) {
-          document.documentElement.dataset.theme = 'light'
-          document.querySelector('meta[name="theme-color"]').content = '#faf9f7'
-        }
-      } catch {}
-    </script>
     <meta name="application-name" content="Dev English" />
     <meta name="apple-mobile-web-app-title" content="Dev English" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -51,13 +42,7 @@
       <h1>Dev English Gym | Inglês para desenvolvedores</h1>
       <p>Pratique inglês para dailies, code reviews e entrevistas. Ative o JavaScript para experimentar as primeiras atividades.</p>
     </noscript>
-    <script>
-      // If the app script never starts (e.g. an old cached page after an update), offer a reload.
-      setTimeout(function () {
-        var r = document.getElementById('root')
-        if (r && !r.firstChild) r.innerHTML = '<div class="crash"><p class="crash-t">Carregando demorou demais.</p><p>Toque para tentar de novo.</p><button onclick="location.reload()">Recarregar</button></div>'
-      }, 10000)
-    </script>
+    <script src="/startup.js" defer></script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

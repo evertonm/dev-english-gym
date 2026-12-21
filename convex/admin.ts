@@ -5,8 +5,8 @@ export function adminEmails(): string[] {
   return (process.env.ADMIN_EMAILS ?? "").toLowerCase().split(",").map((s) => s.trim()).filter(Boolean)
 }
 
-export async function isAdmin(ctx: { db: { get: (id: Id<"users">) => Promise<{ email?: string } | null> } }, userId: Id<"users"> | null): Promise<boolean> {
+export async function isAdmin(ctx: { db: { get: (id: Id<"users">) => Promise<{ email?: string; emailVerificationTime?: number } | null> } }, userId: Id<"users"> | null): Promise<boolean> {
   if (!userId) return false
   const u = await ctx.db.get(userId)
-  return !!u?.email && adminEmails().includes(u.email.toLowerCase())
+  return !!u?.email && !!u.emailVerificationTime && adminEmails().includes(u.email.toLowerCase())
 }

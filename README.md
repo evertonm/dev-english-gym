@@ -89,11 +89,21 @@ Rode `npx @convex-dev/auth --prod` e configure as variáveis acima também no de
    Assim, a cada push, o backend e o site são publicados juntos e a `VITE_CONVEX_URL` é preenchida automaticamente.
 5. Depois do primeiro deploy, coloque o endereço da Vercel em `SITE_URL` no Convex.
 
+## Sessão e progresso da conta
+
+O login passa por `/api/session`. A função da Vercel usa o mesmo projeto Convex do frontend. Para outro deployment configure `VITE_CONVEX_URL` tanto na função quanto no build e revise os domínios permitidos em `api/session.js` e `convex/auth.ts`. Para desenvolver, use o servidor do Vite com a URL do Convex de desenvolvimento.
+
+A renovação da sessão e o verificador OAuth usam cookies HttpOnly, Secure e SameSite=Lax em produção. O token de acesso fica em memória. A primeira visita após a atualização remove as credenciais antigas do armazenamento local e exige login. Essa limpeza não invalida uma cópia antiga fora do aparelho. Em caso de exposição, revogue as sessões no servidor.
+
+O Convex calcula os ganhos, o dia de prática e os desbloqueios. Só uma rodada fica aberta por conta, por até 90 minutos e dentro do dia de Brasília. Uma nova rodada substitui a anterior. O visitante tem três demonstrações fixas sem transferência de XP. Aulas exigem 60% de acerto e treinos de frases, 70%. Autoavaliações e revisões manuais não dão XP de liga.
+
+O nivelamento abre mundos para estudar. Para emitir um novo certificado, conclua a trilha e vença o chefão conectado. Certificados já emitidos continuam disponíveis. O histórico de XP anterior foi mantido. Os exercícios comuns têm material didático no navegador e não são uma prova supervisionada.
+
 ## Jornada de inglês no trabalho
 
 - **21 missões revisadas**, organizadas em seis habilidades: daily, pedir ajuda, code review, incidentes, carreira e planejamento. O objetivo escolhido no onboarding ou no Perfil orienta as sugestões. Missões mais complexas respeitam o mundo liberado pelo nivelamento.
 - **Missão diária em três etapas:** recuperar uma frase sem consultar, aprender uma estrutura e escrever uma resposta aplicada. O andamento sincroniza entre dispositivos e a troca do dia segue Brasília.
-- **Prática sem IA:** visitantes e alunos sem cota podem comparar sua resposta com um exemplo comentado. Cada missão concluída dá 5 XP uma vez por dia e conta para a ofensiva. A autoavaliação não comprova domínio de uma habilidade.
+- **Prática sem IA:** visitantes e alunos sem cota podem comparar sua resposta com um exemplo comentado. Na conta, a missão dá 5 XP uma vez por dia com acerto na questão ou avaliação aprovada pelo servidor. A autoavaliação não comprova domínio de uma habilidade.
 - **Feedback de escrita e conversação:** usa os provedores já configurados no backend. São avaliados clareza, inglês e objetivo da tarefa, com até duas sugestões de melhoria. Encerrar uma conversa com feedback requer ao menos duas respostas do aluno e usa uma mensagem da cota. Não é feita avaliação de pronúncia a partir de transcrição.
 - **Progresso por habilidade:** uma habilidade fica demonstrada após resultados de pelo menos 70/100 em duas atividades diferentes e em dias diferentes. As avaliações são gravadas exclusivamente por uma mutation interna após validar a resposta do modelo; o cliente não pode enviá-las pelo salvamento de progresso.
 - **Vila em restauração:** Biblioteca, Oficina e Praça refletem essas habilidades e dão acesso a frases, missões e conversa. O dado concede apenas bônus; não libera habilidades ou pula conteúdo.

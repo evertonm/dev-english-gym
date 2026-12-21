@@ -1,6 +1,6 @@
 import { StrictMode, useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
-import { ConvexAuthProvider } from '@convex-dev/auth/react'
+import { SessionProvider } from './Session'
 import { ConvexReactClient, useConvexAuth } from 'convex/react'
 import App from './App'
 import { CertificatePage } from './features/CertificatePage'
@@ -18,6 +18,22 @@ if (legacyPath || returningFromLogin) {
 
 const isHome = location.pathname === '/'
 const convexUrl = import.meta.env.VITE_CONVEX_URL as string | undefined
+// Discard old caches and login tokens for this deployment. Never import them into a session.
+try {
+  const namespace = convexUrl?.replace(/[^a-zA-Z0-9]/g, '')
+  for (const key of Object.keys(localStorage)) {
+    if (
+      key === 'gym.placed' ||
+      key === 'devenglish' ||
+      (key.startsWith('devenglish-') &&
+        !['devenglish-voice-off', 'devenglish-anon', 'devenglish-open'].includes(key)) ||
+      (namespace && key.startsWith('__convexAuth') && key.endsWith('_' + namespace))
+    )
+      localStorage.removeItem(key)
+  }
+} catch {
+  /* Device storage may be disabled. */
+}
 const convex = convexUrl ? new ConvexReactClient(convexUrl) : null
 
 function PublicLanding() {
@@ -40,7 +56,13 @@ function Home() {
   }, [isAuthenticated])
 
   if (!isLoading && !isAuthenticated) return <PublicLanding />
-  return <div className="gym"><div className="boot" role="status">Dev English</div></div>
+  return (
+    <div className="gym">
+      <div className="boot" role="status">
+        Dev English
+      </div>
+    </div>
+  )
 }
 
 function Entry() {
@@ -50,9 +72,9 @@ function Entry() {
   }
   const certCode = /^\/certificado\/([a-z0-9]{10})\/?$/.exec(location.pathname)?.[1]
   return (
-    <ConvexAuthProvider client={convex}>
+    <SessionProvider client={convex}>
       {isHome ? <Home /> : certCode ? <CertificatePage code={certCode} /> : <App />}
-    </ConvexAuthProvider>
+    </SessionProvider>
   )
 }
 

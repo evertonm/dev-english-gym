@@ -51,7 +51,7 @@ test('a personalized rehearsal carries its context, helps without sending and sa
 
 test('quota and provider errors preserve the situation and unsent answer; failed saves can be retried', async ({ page }) => {
   await prepare(page, '?limited=1')
-  await expect(page.getByRole('alert')).toContainText('mensagens com a IA de hoje')
+  await expect(page.getByRole('alert')).toContainText('cota diária ou mensal')
   await expect(page.getByLabel('Qual é a situação?')).toHaveValue(context)
   await prepare(page, '?turn-error=1&save-error=1')
   await page.getByRole('button', { name: 'Iniciar ensaio', exact: true }).click()

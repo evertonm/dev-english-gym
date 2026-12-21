@@ -60,15 +60,6 @@ const SCORE_NAMES: Record<string, string> = { fluency: 'Fluência', grammar: 'Gr
 const roleName = (k: string) => ROLES.find((r) => r[0] === k)?.[1] ?? k
 const stageName = (k: string) => STAGES.find((r) => r[0] === k)?.[1] ?? k
 
-function savedLevel(): string {
-  try {
-    const v = localStorage.getItem('devenglish-chatlv')
-    return v && /^[0-4]$/.test(v) ? v : '1'
-  } catch {
-    return '1'
-  }
-}
-
 export function InterviewPanel({ authed, onClose, onLogin }: { authed: boolean; onClose: () => void; onLogin: () => void }) {
   const interview = useAction(api.ai.interview)
   const makeReport = useAction(api.ai.interviewReport)
@@ -77,7 +68,7 @@ export function InterviewPanel({ authed, onClose, onLogin }: { authed: boolean; 
   const history = useQuery(api.ai.interviewHistory, authed ? {} : 'skip')
   const [role, setRole] = useState('fullstack')
   const [stage, setStage] = useState('screen')
-  const [level, setLevel] = useState(savedLevel)
+  const [level, setLevel] = useState('1')
   const [turns, setTurns] = useState<Turn[]>([])
   const [items, setItems] = useState<Item[]>([])
   const [started, setStarted] = useState(false)

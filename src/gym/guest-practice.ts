@@ -1,10 +1,9 @@
 export const GUEST_PRACTICE_LIMIT = 3
-export const GUEST_PRACTICE_KEY = 'devenglish-guest-practice-v1'
 
 const games = ['daily', 'emoji', 'termo', 'xword'] as const
 type Game = (typeof games)[number]
 export type PracticeTarget = `game:${Game}` | `${'lesson' | 'unit' | 'workout' | 'board' | 'mission'}:${string}`
-export type LoginTarget = PracticeTarget | 'review-chat' | `placement:w${number}t15`
+export type LoginTarget = PracticeTarget | 'level-test' | 'review-chat' | `placement:w${number}t15`
 export type LoginResume = { target: LoginTarget; limited: boolean }
 
 function isPracticeTarget(value: unknown): value is PracticeTarget {
@@ -55,7 +54,7 @@ export function parseLoginResume(raw: string | null): LoginResume | null {
     const value = JSON.parse(raw ?? 'null')
     if (typeof value?.limited !== 'boolean') return null
     const placement = typeof value.target === 'string' && /^placement:w\d{1,2}t15$/.test(value.target)
-    return value.target === 'review-chat' || placement || isPracticeTarget(value.target)
+    return value.target==='level-test'||value.target === 'review-chat' || placement || isPracticeTarget(value.target)
       ? { target: value.target, limited: value.limited }
       : null
   } catch {

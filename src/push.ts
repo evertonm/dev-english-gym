@@ -1,18 +1,13 @@
 // Browser side of daily reminders (web push). See convex/push.ts.
 export type PushStatus = 'on' | 'off' | 'denied' | 'unsupported' | 'ios-install'
 
-const HOUR_KEY = 'devenglish-push-hour'
-export const pushHour = () => {
-  try {
-    return Number(localStorage.getItem(HOUR_KEY) || 20)
-  } catch {
-    return 20
-  }
-}
+let currentHour = 20
+export const pushHour = () => currentHour
 
 const isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent)
 const standalone = () =>
-  window.matchMedia?.('(display-mode: standalone)').matches || (navigator as unknown as { standalone?: boolean }).standalone === true
+  window.matchMedia?.('(display-mode: standalone)').matches ||
+  (navigator as unknown as { standalone?: boolean }).standalone === true
 
 export function pushSupported(): boolean {
   return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window
@@ -48,27 +43,53 @@ function urlB64ToUint8Array(b64: string): Uint8Array<ArrayBuffer> {
   return out
 }
 
-type Save = (a: { endpoint: string; p256dh: string; auth: string; anon: string; tz: number; hour: number }) => Promise<unknown>
+type Save = (a: {
+  endpoint: string
+  p256dh: string
+  auth: string
+  anon: string
+  tz: number
+  hour: number
+}) => Promise<unknown>
 
-export async function enablePush(publicKey: string, anon: string, hour: number, save: Save): Promise<PushStatus> {
+export async function enablePush(
+  publicKey: string,
+  anon: string,
+  hour: number,
+  save: Save,
+): Promise<PushStatus> {
   if (!pushSupported()) return 'unsupported'
   const perm = await Notification.requestPermission()
   if (perm !== 'granted') return perm === 'denied' ? 'denied' : 'off'
   const reg = (await registerSW()) ?? (await navigator.serviceWorker.ready)
   await navigator.serviceWorker.ready
   let sub = await reg.pushManager.getSubscription()
-  if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlB64ToUint8Array(publicKey) })
+  const alreadySubscribed = !!sub
+  if (!sub)
+    sub = await reg.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: urlB64ToUint8Array(publicKey),
+    })
   const j = sub.toJSON() as { endpoint: string; keys: { p256dh: string; auth: string } }
-  try {
-    localStorage.setItem(HOUR_KEY, String(hour))
-  } catch {
-    /* ignore */
+  currentHour = hour
+  const result = await save({
+    endpoint: j.endpoint,
+    p256dh: j.keys.p256dh,
+    auth: j.keys.auth,
+    anon,
+    tz: -new Date().getTimezoneOffset(),
+    hour,
+  })
+  if (!(result as { ok?: boolean })?.ok) {
+    if (!alreadySubscribed) await sub.unsubscribe().catch(() => undefined)
+    return 'off'
   }
-  await save({ endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth, anon, tz: -new Date().getTimezoneOffset(), hour })
   return 'on'
 }
 
-export async function disablePush(remove: (a: { endpoint: string }) => Promise<unknown>): Promise<PushStatus> {
+export async function disablePush(
+  remove: (a: { endpoint: string }) => Promise<unknown>,
+): Promise<PushStatus> {
   const sub = await currentSub()
   if (sub) {
     await remove({ endpoint: sub.endpoint }).catch(() => undefined)
@@ -78,7 +99,11 @@ export async function disablePush(remove: (a: { endpoint: string }) => Promise<u
 }
 
 let lastSent = ''
-export async function reportState(last: string, streak: number, send: (a: { endpoint: string; last: string; streak: number }) => Promise<unknown>) {
+export async function reportState(
+  last: string,
+  streak: number,
+  send: (a: { endpoint: string; last: string; streak: number }) => Promise<unknown>,
+) {
   const key = last + '|' + streak
   if (key === lastSent) return
   const sub = await currentSub()

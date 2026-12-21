@@ -407,6 +407,9 @@ export const chat = action({
           if (typeof value.reply !== 'string' || !value.reply.trim() || value.reply.length > 1200) throw new Error('Invalid rehearsal turn')
           for (const field of ['pt', 'hint', 'better', 'tip']) if (typeof value[field] !== 'string' || value[field].length > 1200) throw new Error('Invalid rehearsal coaching')
         }
+        if(!args.rehearsal && args.history[args.history.length-1]?.role==='user' && args.history[args.history.length-1]?.content.trim()) {
+          await ctx.runMutation(internal.progress.chatCredit,{userId:g.userId}).catch(()=>console.warn('Chat credit unavailable'))
+        }
         return { ok: true, text }
       }
     } catch (e) {

@@ -1,3 +1,4 @@
+import { getAuthUserId } from '@convex-dev/auth/server'
 import { v } from "convex/values"
 import { action, internalMutation } from "./_generated/server"
 import { internal } from "./_generated/api"
@@ -7,7 +8,8 @@ import { utcDay } from "./perks"
 // Generated audio is returned directly to the client; no persistent cache of arbitrary text.
 // New generations are capped per day for the whole app to keep cost predictable.
 const TTS_MODEL = process.env.OPENAI_TTS_MODEL || "gpt-4o-mini-tts"
-const DAILY_NEW = Number(process.env.TTS_DAILY_NEW ?? 400)
+const configured = Number(process.env.TTS_DAILY_NEW ?? 400)
+const DAILY_NEW = Number.isSafeInteger(configured) && configured >= 0 ? configured : 400
 const MAX_CHARS = 900
 
 const VOICES = {
@@ -27,11 +29,15 @@ const VOICES = {
 
 // Reserves one new generation for today; false when the daily cap is reached.
 export const reserve = internalMutation({
-  args: {},
-  handler: async (ctx) => {
+  args: {userId:v.id("users")},
+  handler: async (ctx,{userId}) => {
     const day = utcDay()
     const row = await ctx.db.query("ttsDaily").withIndex("by_day", (q) => q.eq("day", day)).first()
-    if (row && row.count >= DAILY_NEW) return false
+    if ((row?.count??0) >= DAILY_NEW) return false
+    const usage=await ctx.db.query('aiUsage').withIndex('by_user_day',q=>q.eq('userId',userId).eq('day',day)).unique()
+    if ((usage?.tts??0)>=60) return false
+    if (usage) await ctx.db.patch(usage._id,{tts:(usage.tts??0)+1})
+    else await ctx.db.insert('aiUsage',{userId,day,count:0,tts:1})
     if (row) await ctx.db.patch(row._id, { count: row.count + 1 })
     else await ctx.db.insert("ttsDaily", { day, count: 1 })
     return true
@@ -41,13 +47,15 @@ export const reserve = internalMutation({
 export const speak = action({
   args: { text: v.string(), lang: v.union(v.literal("pt"), v.literal("en")) },
   handler: async (ctx, { text, lang }): Promise<{ ok: true; url: string } | { ok: false; code: string }> => {
+    const userId=await getAuthUserId(ctx)
+    if(!userId)return {ok:false,code:'UNAUTHENTICATED'}
     const input = text.replace(/\s+/g, " ").trim()
     if (!input || input.length > MAX_CHARS) return { ok: false, code: "BAD_INPUT" }
     const cfg = VOICES[lang]
 
     const key = process.env.OPENAI_API_KEY
     if (!key) return { ok: false, code: "NO_PROVIDER" }
-    if (!(await ctx.runMutation(internal.tts.reserve, {}))) return { ok: false, code: "BUSY" }
+    if (!(await ctx.runMutation(internal.tts.reserve, {userId}))) return { ok: false, code: "BUSY" }
     const ctrl = new AbortController()
     const timer = setTimeout(() => ctrl.abort(), 20_000)
     try {

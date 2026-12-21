@@ -5,11 +5,11 @@ import type { PushStatus } from './push'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useAction, useConvexAuth, useMutation, useQuery } from 'convex/react'
-import { useAuthActions } from '@convex-dev/auth/react'
+import { useAuthActions } from './Session'
 import { api } from '@convex/_generated/api'
 import type { Id } from '@convex/_generated/dataModel'
 import { mountGym } from '@/gym/engine'
-import type { GymHandle, GymProgress } from '@/gym/engine'
+import type { GymHandle } from '@/gym/engine'
 import { GUEST_PRACTICE_LIMIT, parseLoginResume } from '@/gym/guest-practice'
 import type { LoginResume } from '@/gym/guest-practice'
 import { GUEST_LIMIT_SEEN, GUEST_LIMIT_SIGNED_IN } from '../shared/guest-metrics'
@@ -26,7 +26,7 @@ import { Onboarding } from './features/Onboarding'
 import { Icon } from './features/Icon'
 import type { OnboardChoice } from './features/Onboarding'
 import { APP_ADMIN, APP_HOME, APP_PANELS, APP_TABS, normalizedPath } from '../shared/routes'
-import { cacheableEvidence, mergeDailyMission, mergeDailyXp, mergePurpose, purposeOf } from '../shared/learning'
+import { purposeOf } from '../shared/learning'
 
 // Full-screen panels opened from the engine; each has its own URL.
 const panelFromPath = (): string | null => {
@@ -34,112 +34,33 @@ const panelFromPath = (): string | null => {
   for (const key in APP_PANELS) if (APP_PANELS[key] === path) return key
   return null
 }
-const lsGet = (k: string) => {
-  try {
-    return localStorage.getItem(k) || ''
-  } catch {
-    return ''
-  }
-}
-const lsSet = (k: string, v: string) => {
-  try {
-    if (v) localStorage.setItem(k, v)
-    else localStorage.removeItem(k)
-  } catch {
-    /* ignore */
-  }
+const visit=new Map<string,string>()
+const visitValue = (key:string) => visit.get(key) ?? ''
+const saveForVisit = (key:string, value:string) => {
+  if(value) visit.set(key,value)
+  else visit.delete(key)
 }
 const REF_KEY = 'devenglish-ref'
 const ONBOARD_KEY = 'devenglish-onboarded'
 const REPORT_KEY = 'devenglish-report-week'
+function returnUrl(){
+  const url=new URL(location.href)
+  const ref=visitValue(REF_KEY)
+  if(ref && /^[a-z0-9]{6}$/.test(ref))url.searchParams.set('ref',ref)
+  return url.href
+}
 // An invite link (?ref=CODE) is remembered until the visitor signs in, then claimed once.
 {
   try {
     const u = new URL(location.href)
     const ref = u.searchParams.get('ref')
     if (ref && /^[a-z0-9]{6}$/i.test(ref)) {
-      lsSet(REF_KEY, ref.toLowerCase())
+      saveForVisit(REF_KEY, ref.toLowerCase())
       u.searchParams.delete('ref')
       history.replaceState(history.state, '', u.pathname + u.search + u.hash)
     }
   } catch {
     /* ignore */
-  }
-}
-
-const LOCAL_KEY = 'devenglish'
-// Which account this device's progress belongs to (empty = played as a guest).
-const OWNER_KEY = 'devenglish-owner'
-// Set just before a sign-in starts (survives the Google/LinkedIn redirect in this tab), so guest
-// progress is only added on a real sign-in, never when an already signed-in session reloads.
-const FRESH_KEY = 'devenglish-signin'
-const markSignIn = () => {
-  try {
-    sessionStorage.setItem(FRESH_KEY, '1')
-  } catch {
-    /* ignore */
-  }
-}
-const takeSignIn = () => {
-  try {
-    const v = sessionStorage.getItem(FRESH_KEY) === '1'
-    sessionStorage.removeItem(FRESH_KEY)
-    return v
-  } catch {
-    return false
-  }
-}
-// Initials of the signed-in account, kept so a page refresh doesn't flash the signed-out screen
-// while the session is being restored.
-const WHO_KEY = 'devenglish-who'
-const readWho = () => {
-  try {
-    return localStorage.getItem(WHO_KEY) || ''
-  } catch {
-    return ''
-  }
-}
-const writeWho = (v: string) => {
-  try {
-    if (v) localStorage.setItem(WHO_KEY, v)
-    else localStorage.removeItem(WHO_KEY)
-  } catch {
-    /* ignore */
-  }
-}
-const readOwner = () => {
-  try {
-    return localStorage.getItem(OWNER_KEY) || ''
-  } catch {
-    return ''
-  }
-}
-const writeOwner = (email: string) => {
-  try {
-    if (email) localStorage.setItem(OWNER_KEY, email)
-    else localStorage.removeItem(OWNER_KEY)
-  } catch {
-    /* ignore */
-  }
-}
-
-function readLocal(): Partial<GymProgress> | null {
-  try {
-    const raw = localStorage.getItem(LOCAL_KEY)
-    const parsed: unknown = raw ? JSON.parse(raw) : null
-    return parsed && typeof parsed === 'object' ? (parsed as Partial<GymProgress>) : null
-  } catch {
-    return null
-  }
-}
-
-function writeLocal(p: GymProgress) {
-  try {
-    // Writing samples are decrypted only for the authenticated view, never cached on the device.
-    const missionEvidence = cacheableEvidence(p.missionEvidence)
-    localStorage.setItem(LOCAL_KEY, JSON.stringify({ ...p, missionEvidence }))
-  } catch {
-    /* storage unavailable */
   }
 }
 
@@ -151,64 +72,11 @@ function initialsOf(email: string): string {
   return s.toUpperCase()
 }
 
-// Days are stored as "2026-11-3" (unpadded); pad them so they compare correctly as strings.
-const padDay = (d?: string) => (d ?? '').split('-').map((x, i) => (i ? x.padStart(2, '0') : x)).join('-')
-
-const empty: GymProgress = { xp: 0, streak: 0, last: '', units: {}, lessons: {} }
-
-// Combines this device's progress with the account's saved progress: best stars, highest XP and counters,
-// newest streak (with its shields and today's goal), and the union of active days and badges.
-function mergeProgress(a: Partial<GymProgress> | null, b: Partial<GymProgress> | null): GymProgress {
-  const x = { ...empty, ...(a ?? {}) }
-  const y = { ...empty, ...(b ?? {}) }
-  const stars = (p: Record<string, number>, q: Record<string, number>) => {
-    const out: Record<string, number> = { ...p }
-    for (const [k, n] of Object.entries(q)) out[k] = Math.max(out[k] ?? 0, n)
-    return out
-  }
-  const union = (p?: string[], q?: string[]) => Array.from(new Set([...(p ?? []), ...(q ?? [])]))
-  const max = (p?: number, q?: number) => Math.max(p ?? 0, q ?? 0)
-  const xDate = Date.parse(x.last) || 0
-  const yDate = Date.parse(y.last) || 0
-  const newer = xDate >= yDate ? x : y
-  return {
-    xp: Math.max(x.xp, y.xp),
-    streak: newer.streak,
-    last: newer.last,
-    units: stars(x.units, y.units),
-    lessons: stars(x.lessons, y.lessons),
-    goal: newer.goal ?? x.goal ?? y.goal ?? 50,
-    freezes: newer.freezes ?? 0,
-    days: union(x.days, y.days).slice(-60),
-    badges: union(x.badges, y.badges),
-    lvl: max(x.lvl, y.lvl),
-    chats: max(x.chats, y.chats),
-    reviews: max(x.reviews, y.reviews),
-    board: stars(x.board ?? {}, y.board ?? {}),
-    ...mergePurpose(x,y),
-    ...mergeDailyXp(x,y),
-    dailyMission: mergeDailyMission(x.dailyMission, y.dailyMission),
-    // Evaluations come from server actions; clients never submit them to progress.save.
-    missionEvidence: b ? y.missionEvidence ?? {} : x.missionEvidence ?? {},
-    // The account's roll wins: a guest roll only counts if the account hasn't rolled that day.
-    diceDay: padDay(y.diceDay) >= padDay(x.diceDay) ? (y.diceDay ?? '') : (x.diceDay ?? ''),
-    diceVal: padDay(y.diceDay) >= padDay(x.diceDay) ? (y.diceVal ?? 0) : (x.diceVal ?? 0),
-    // Today's Termo: the copy with more guesses wins.
-    termo: (() => {
-      const a = x.termo, b = y.termo
-      if (!a) return b
-      if (!b) return a
-      if (a.day !== b.day) return padDay(a.day) > padDay(b.day) ? a : b
-      return b.guesses.length >= a.guesses.length ? b : a
-    })(),
-  }
-}
-
 // Random id for this browser, used only for anonymous usage metrics.
 function anonId(): string {
   try {
     let id = localStorage.getItem('devenglish-anon')
-    if (!id) {
+    if (!id || !/^[a-z0-9]{12}$/.test(id)) {
       id = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => (b % 36).toString(36)).join('')
       localStorage.setItem('devenglish-anon', id)
     }
@@ -231,9 +99,12 @@ export default function App() {
   const { signOut } = useAuthActions()
   const progress = useQuery(api.progress.get, isAuthenticated ? {} : 'skip')
   const me = useQuery(api.progress.me, isAuthenticated ? {} : 'skip')
-  const saveProgress = useMutation(api.progress.save)
-  const noteChallengePractice = useMutation(api.progress.challengePractice)
-  const practiceLogged = useRef('')
+  const preferences = useMutation(api.progress.preferences)
+  const begin = useMutation(api.progress.begin)
+  const answer = useMutation(api.progress.answer)
+  const finish = useMutation(api.progress.finish)
+  const activity = useMutation(api.progress.activity)
+  const lastPrefs = useRef('')
   const chat = useAction(api.ai.chat)
   const askHelp = useAction(api.ai.helpAssistant)
   const correct = useAction(api.ai.correct)
@@ -266,9 +137,8 @@ export default function App() {
   const [panel, setPanel] = useState<string | null>(null)
   const panelBack = useRef(APP_HOME)
   const [onboard, setOnboard] = useState(() => {
-    if (normalizedPath(location.pathname) !== APP_HOME || requestedLogin || new URLSearchParams(location.search).has('code') || readWho() || lsGet(ONBOARD_KEY)) return false
-    const p = readLocal()
-    return !p || !(p.xp && p.xp > 0)
+    if (normalizedPath(location.pathname) !== APP_HOME || requestedLogin || new URLSearchParams(location.search).has('code') || visitValue(ONBOARD_KEY)) return false
+    return true
   })
   useEffect(() => {
     if (!requestedLogin) return
@@ -314,24 +184,24 @@ export default function App() {
   }, [])
   // Claim a saved invite once signed in.
   useEffect(() => {
-    const code = lsGet(REF_KEY)
+    const code = visitValue(REF_KEY)
     if (!isAuthenticated || !code) return
     void claimReferral({ code })
       .then((r) => {
-        lsSet(REF_KEY, '')
+        saveForVisit(REF_KEY, '')
         if (r.ok) setNotice(`Convite aceito: você ganhou +${r.ai} mensagens por dia com a IA durante ${r.days} dias.`)
       })
       .catch(() => undefined)
   }, [isAuthenticated, claimReferral])
   // Once a week, show how last week went (only to people who trained last week).
   useEffect(() => {
-    if (!weekly || weekly.lastXp <= 0 || lsGet(REPORT_KEY) === weekly.week || panel || modal !== 'none' || onboard) return
-    lsSet(REPORT_KEY, weekly.week)
+    if (!weekly || weekly.lastXp <= 0 || visitValue(REPORT_KEY) === weekly.week || panel || modal !== 'none' || onboard) return
+    saveForVisit(REPORT_KEY, weekly.week)
     openPanel('report')
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [weekly])
   const finishOnboarding = (c: OnboardChoice) => {
-    lsSet(ONBOARD_KEY, c.purpose || '1')
+    saveForVisit(ONBOARD_KEY, c.purpose || '1')
     setOnboard(false)
     void track({ name: 'onboard', anon: anonId(), props: (c.purpose || 'none') + ':' + c.goal }).catch(() => undefined)
     gymRef.current?.patch({ goal: c.goal, purpose: purposeOf(c.purpose), purposeUpdatedAt: Date.now() })
@@ -350,37 +220,38 @@ export default function App() {
   const mergedFor = useRef<string | null>(null)
   const lastServer = useRef('')
   const email = me && me.ok ? me.email : ''
-  const conversationAccount = me && me.ok && progress?.ok ? me.userId : null
+  const conversationAccount = isAuthenticated && me?.ok && progress?.ok ? me.userId : null
 
   // The engine is mounted once; it reads the latest values through this ref.
-  const live = useRef({ vapid, pushSubscribe, pushUnsubscribe, pushState, isAuthenticated, isLoading, saveProgress, noteChallengePractice, chat, correct, assessMission, conversationFeedback, formulate, savePhrase, transcribe, tts, due, addMistake, reviewMistake, quota, initials, track, conversationAccount })
-  live.current = { vapid, pushSubscribe, pushUnsubscribe, pushState, isAuthenticated, isLoading, saveProgress, noteChallengePractice, chat, correct, assessMission, conversationFeedback, formulate, savePhrase, transcribe, tts, due, addMistake, reviewMistake, quota, initials, track, conversationAccount }
+  const live = useRef({ vapid, pushSubscribe, pushUnsubscribe, pushState, isAuthenticated, isLoading, preferences, begin, answer, finish, activity, chat, correct, assessMission, conversationFeedback, formulate, savePhrase, transcribe, tts, due, addMistake, reviewMistake, quota, initials, track, conversationAccount })
+  live.current = { vapid, pushSubscribe, pushUnsubscribe, pushState, isAuthenticated, isLoading, preferences, begin, answer, finish, activity, chat, correct, assessMission, conversationFeedback, formulate, savePhrase, transcribe, tts, due, addMistake, reviewMistake, quota, initials, track, conversationAccount }
 
   useEffect(() => {
     const host = hostRef.current
     if (!host) return
     const handle = mountGym(host, {
-      initial: () => readLocal(),
-      initialGuestProgress: () => readOwner() ? null : readLocal(),
-      save: (p) => {
-        writeLocal(p)
-        if (pushInfo.current.status === 'on') void reportState(p.last || '', p.streak || 0, live.current.pushState)
-        if (live.current.isAuthenticated) {
-          const { missionEvidence: _serverOnly, ...clientProgress } = p
-          void live.current.saveProgress(clientProgress).catch(() => undefined)
-        }
+      initial: () => null,
+      rounds: {
+        begin: target => live.current.begin({target}),
+        answer: (id,index,choice) => live.current.answer({id,index,choice}),
+        finish: (id,answers) => live.current.finish({id,answers}),
+        activity: (target,answers) => live.current.activity({target,answers}),
       },
-      practiceCompleted: () => {
-        const id=live.current.conversationAccount
-        if(!live.current.isAuthenticated||!id)return
-        const key=id+':'+new Date(Date.now()-3*3_600_000).toISOString().slice(0,10)
-        if(practiceLogged.current===key)return
-        practiceLogged.current=key
-        void live.current.noteChallengePractice({}).then(ok=>{if(!ok&&practiceLogged.current===key)practiceLogged.current=''}).catch(()=>{if(practiceLogged.current===key)practiceLogged.current=''})
+      save: p => {
+        if (!live.current.conversationAccount || mergedFor.current !== live.current.conversationAccount) return
+        const goal=p.goal??50,purpose=purposeOf(p.purpose)
+        const m=p.dailyMission
+        const mission=m && m.steps!==7 ? {id:m.missionId,steps:m.steps} : undefined
+        const key=JSON.stringify([goal,purpose,mission])
+        if(lastPrefs.current===key)return
+        lastPrefs.current=key
+        void live.current.preferences({goal,purpose,mission}).catch(()=>{
+          lastPrefs.current=''
+          setNotice('Não foi possível salvar as preferências.')
+        })
       },
-      // While the session is restoring, show the signed-in look if this device was signed in.
-      isAuthed: () => live.current.isAuthenticated || (live.current.isLoading && !!readWho()),
-      practiceAccess: () => live.current.isAuthenticated ? 'member' : live.current.isLoading && readWho() ? 'restoring' : 'guest',
+      isAuthed: () => !!live.current.conversationAccount,
+      practiceAccess: () => live.current.conversationAccount ? 'member' : live.current.isLoading || live.current.isAuthenticated ? 'restoring' : 'guest',
       login: (target, limited = false) => {
         const pending = target ? { target, limited } : null
         if (limited && document.activeElement instanceof HTMLElement) loginTrigger.current = document.activeElement
@@ -398,12 +269,7 @@ export default function App() {
         if (live.current.isLoading) return
         setModal(live.current.isAuthenticated ? 'account' : 'login')
       },
-      accountLabel: () =>
-        live.current.isAuthenticated
-          ? live.current.initials || readWho() || 'Conta'
-          : live.current.isLoading && readWho()
-            ? readWho()
-            : 'Entrar',
+      accountLabel: () => live.current.isAuthenticated ? live.current.initials || 'Conta' : live.current.isLoading ? '…' : 'Entrar',
       chat: (scenario, history, level) => live.current.chat({ scenario, history, level }),
       conversationAccount: () => live.current.conversationAccount,
       correct: (lessonId, text) => live.current.correct({ lessonId, text }),
@@ -415,12 +281,13 @@ export default function App() {
       tts: (text, lang) => live.current.tts({ text, lang }),
       push: () => pushInfo.current,
       pushEnable: async (hour) => {
+        if(!live.current.conversationAccount){setModal('login');return pushInfo.current}
         const key = live.current.vapid
         if (!key) return pushInfo.current
         const status = await enablePush(key, anonId(), hour, live.current.pushSubscribe).catch(() => 'off' as PushStatus)
         pushInfo.current = { status, hour }
         if (status === 'on') {
-          const p = readLocal()
+          const p = gymRef.current?.getState()
           if (p) void reportState(p.last || '', p.streak || 0, live.current.pushState)
         }
         return pushInfo.current
@@ -479,7 +346,7 @@ export default function App() {
   useEffect(() => {
     gymRef.current?.refresh()
     if (isAuthenticated) setModal((m) => (m === 'login' || m === 'guest-login' ? 'none' : m))
-    if (!isAuthenticated && !isLoading) mergedFor.current = null
+
   }, [isAuthenticated, isLoading, mounted])
 
   // Show the review card as soon as the due list changes.
@@ -488,53 +355,32 @@ export default function App() {
   useEffect(() => {
     gymRef.current?.refresh()
   }, [dueCount, quotaKey, initials, isAuthenticated, isLoading, conversationAccount])
+  // Never merge guest data, another account or browser snapshots into the account.
   useEffect(() => {
-    if (isAuthenticated && initials) writeWho(initials)
-    else if (!isAuthenticated && !isLoading) writeWho('')
-  }, [isAuthenticated, isLoading, initials])
+    if (isLoading || !mounted) return
+    if (!isAuthenticated) {
+      if(mergedFor.current) gymRef.current?.reset()
+      mergedFor.current=null
+      lastPrefs.current=lastServer.current=''
+      return
+    }
+    if (!progress?.ok || !me?.ok) return
+    const p=progress.progress
+    const snapshot=JSON.stringify(p)
+    if(mergedFor.current===me.userId && lastServer.current===snapshot)return
+    if(mergedFor.current!==me.userId)gymRef.current?.reset()
+    mergedFor.current=me.userId
+    lastServer.current=snapshot
+    const m=p?.dailyMission
+    lastPrefs.current=JSON.stringify([p?.goal??50,purposeOf(p?.purpose),m&&m.steps!==7?{id:m.missionId,steps:m.steps}:null])
+    gymRef.current?.setState(structuredClone(p??{}))
+    if(p&&pushInfo.current.status==='on')void reportState(p.last,p.streak,live.current.pushState)
+  },[isAuthenticated,isLoading,mounted,progress,me])
 
-  // While signed in, pick up what other devices saved (finished squares, today's games, Termo guesses).
-  // Merging only keeps the best of both, so nothing done here is lost.
-  useEffect(() => {
-    if (!isAuthenticated || !progress || !progress.ok || !progress.progress || !me || !me.ok) return
-    if (mergedFor.current !== me.email) return
-    const snap = JSON.stringify(progress.progress)
-    if (snap === lastServer.current) return
-    lastServer.current = snap
-    const local = readLocal()
-    const merged = mergeProgress(local, progress.progress)
-    if (JSON.stringify(merged) === JSON.stringify({ ...empty, ...(local ?? {}) })) return
-    writeLocal(merged)
-    gymRef.current?.setState(merged)
-  }, [isAuthenticated, progress, me])
-
-  // After sign-in, merge this device's progress with the account's saved progress once.
-  useEffect(() => {
-    if (!isAuthenticated || !progress || !progress.ok || !me || !me.ok) return
-    if (mergedFor.current === me.email) return
-    mergedFor.current = me.email
-    // Guest progress (no owner) is added to the account: stars/badges keep the best, XP is summed.
-    // Progress left by another account on this device is never mixed in.
-    const owner = readOwner()
-    const local = readLocal()
-    let merged: GymProgress
-    if (owner && owner !== me.email) merged = mergeProgress(null, progress.progress)
-    else if (takeSignIn() && !owner && local && (local.xp ?? 0) > 0 && progress.progress) {
-      merged = mergeProgress(local, progress.progress)
-      merged.xp = (progress.progress.xp ?? 0) + (local.xp ?? 0)
-    } else merged = mergeProgress(local, progress.progress)
-    writeOwner(me.email)
-    lastServer.current = JSON.stringify(progress.progress)
-    writeLocal(merged)
-    gymRef.current?.setState(merged)
-    const { missionEvidence: _serverOnly, ...clientProgress } = merged
-    void saveProgress(clientProgress).catch(() => undefined)
-  }, [isAuthenticated, progress, me, saveProgress])
-
-  // Resume only after Convex confirms authentication and the guest progress has merged.
+  // Resume only after Convex confirms authentication and the account data has loaded.
   useEffect(() => {
     const gym = gymRef.current
-    if (!gym || !isAuthenticated || !progress?.ok || !me?.ok || mergedFor.current !== me.email || modal === 'login' || modal === 'guest-login') return
+    if (!gym || !isAuthenticated || !progress?.ok || !me?.ok || mergedFor.current !== me.userId || modal === 'login' || modal === 'guest-login') return
     let pending = loginResume.current
     loginResume.current = null
     try {
@@ -584,7 +430,7 @@ export default function App() {
     return false
   }
   const panelTrack = (name: string) => (what: string) => void track({ name, anon: anonId(), props: what }).catch(() => undefined)
-  const gs = gymRef.current?.getState()
+  const gs = progress?.ok ? progress.progress : null
   const certFocus = panel?.startsWith('cert:') ? Number(panel.split(':')[1]) : null
 
   return (
@@ -640,14 +486,14 @@ export default function App() {
       {panel === 'report' && <ReportPanel authed={authed} streak={gs?.streak ?? 0} onClose={closePanel} onLogin={toLogin} />}
       {panel === 'invite' && <InvitePanel authed={authed} onClose={closePanel} onLogin={toLogin} onTrack={panelTrack('ref_share')} />}
       {(panel === 'certs' || panel?.startsWith('cert:')) && (
-        <CertsPanel authed={authed} board={gs?.board ?? {}} focus={certFocus} onClose={closePanel} onLogin={toLogin} onTrack={panelTrack('cert_share')} />
+        <CertsPanel authed={authed} verifiedBosses={progress?.ok ? progress.progress?.verifiedBosses ?? [] : []} focus={certFocus} onClose={closePanel} onLogin={toLogin} onTrack={panelTrack('cert_share')} />
       )}
       </div>
-      {onboard && !authed && (
+      {onboard && !authed && !isLoading && (
         <Onboarding
           onDone={finishOnboarding}
           onSkip={() => {
-            lsSet(ONBOARD_KEY, 'skip')
+            saveForVisit(ONBOARD_KEY, 'skip')
             setOnboard(false)
           }}
         />
@@ -700,14 +546,7 @@ export default function App() {
               onClick={async () => {
                 // Leaving clears this device, so the next person starts fresh.
                 // The account keeps everything on the server and comes back on the next sign-in.
-                await signOut()
-                writeLocal(empty)
-                writeOwner('')
-                try {
-                  localStorage.removeItem('devenglish-chatlv')
-                } catch {
-                  /* ignore */
-                }
+                try { await signOut() } catch { setNotice('Não foi possível sair. Verifique sua conexão e tente novamente.'); return }
                 gymRef.current?.reset()
                 setModal('none')
               }}
@@ -746,7 +585,6 @@ export default function App() {
                 gymRef.current?.reset()
                 try { for(const key of Object.keys(localStorage)) if(key.startsWith('devenglish')||key.startsWith('gym.')) localStorage.removeItem(key) } catch {}
                 try { for(const key of Object.keys(sessionStorage)) if(key.startsWith('devenglish')||key.startsWith('gym.')) sessionStorage.removeItem(key) } catch {}
-                writeOwner('')
                 setConfirmDelete(false)
                 setModal('none')
               }}
@@ -830,7 +668,6 @@ function LoginSheet({ limited, onClose }: { limited: boolean; onClose: () => voi
     }
     setBusy(true)
     try {
-      if (flow !== 'reset') markSignIn()
       const result = await signIn('password', fd)
       if (result.signingIn) return
       if (initial) {
@@ -865,7 +702,7 @@ function LoginSheet({ limited, onClose }: { limited: boolean; onClose: () => voi
   const title = flow === 'email-verification' ? 'Confirme seu e-mail'
     : flow === 'reset' ? 'Recuperar senha'
     : flow === 'reset-verification' ? 'Definir nova senha'
-    : limited ? 'Salve seu progresso e continue treinando' : signUp ? 'Criar conta grátis' : 'Entrar'
+    : limited ? 'Continue treinando com uma conta grátis' : signUp ? 'Criar conta grátis' : 'Entrar'
   return (
     <div className="sheet-bg login-sheet-bg" role="dialog" aria-label={title} aria-modal="true" onKeyDown={(event) => {
       if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); onClose() }
@@ -874,15 +711,14 @@ function LoginSheet({ limited, onClose }: { limited: boolean; onClose: () => voi
         <p className="sheet-title" ref={titleRef} tabIndex={-1}>{title}</p>
         {limited && initial && (
           <p className="note">
-            Você concluiu suas {GUEST_PRACTICE_LIMIT} atividades grátis. Crie uma conta em poucos passos para guardar seu XP e continuar de onde parou.
+            Você concluiu suas {GUEST_PRACTICE_LIMIT} atividades grátis. Entre para começar a acumular XP na sua conta. O treino de visitante é uma demonstração.
           </p>
         )}
         {initial && (providers?.google || providers?.linkedin) && (
           <div className="social">
             {providers?.google && (
               <button className="btn social-btn" type="button" onClick={() => {
-                markSignIn()
-                void signIn('google', { redirectTo: location.origin + location.pathname + location.search })
+                void signIn('google', { redirectTo: returnUrl() }).catch(()=>setError("Não foi possível iniciar o login. Tente novamente."))
               }}>
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#EA4335" d="M12 10.2v3.9h5.5c-.2 1.3-1.6 3.9-5.5 3.9-3.3 0-6-2.7-6-6.1s2.7-6.1 6-6.1c1.9 0 3.1.8 3.8 1.5l2.6-2.5C16.8 3.3 14.6 2.3 12 2.3 6.6 2.3 2.3 6.6 2.3 12s4.3 9.7 9.7 9.7c5.6 0 9.3-3.9 9.3-9.5 0-.6-.1-1.1-.2-1.6H12z"/></svg>
                 Continuar com Google
@@ -890,8 +726,7 @@ function LoginSheet({ limited, onClose }: { limited: boolean; onClose: () => voi
             )}
             {providers?.linkedin && (
               <button className="btn social-btn" type="button" onClick={() => {
-                markSignIn()
-                void signIn('linkedin', { redirectTo: location.origin + location.pathname + location.search })
+                void signIn('linkedin', { redirectTo: returnUrl() }).catch(()=>setError("Não foi possível iniciar o login. Tente novamente."))
               }}>
                 <svg viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="4" fill="#0A66C2"/><path fill="#fff" d="M7 9.5h2.6V18H7zM8.3 5.5a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3zM11.2 9.5h2.5v1.2c.4-.7 1.3-1.4 2.7-1.4 2.8 0 3.3 1.8 3.3 4.2V18h-2.6v-4c0-1 0-2.2-1.3-2.2s-1.6 1-1.6 2.1V18h-2.6z"/></svg>
                 Continuar com LinkedIn

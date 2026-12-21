@@ -275,14 +275,14 @@ export function InvitePanel({ authed, onClose, onLogin, onTrack }: { authed: boo
 
 export function CertsPanel({
   authed,
-  board,
+  verifiedBosses,
   focus,
   onClose,
   onLogin,
   onTrack,
 }: {
   authed: boolean
-  board: Record<string, number>
+  verifiedBosses: number[]
   focus: number | null
   onClose: () => void
   onLogin: () => void
@@ -314,15 +314,15 @@ export function CertsPanel({
       <input id="certname" className="field" maxLength={60} value={name} placeholder="Ex.: Maria Souza" onChange={(e) => setName(e.target.value)} autoComplete="name" />
       {err && <p className="note">{err}</p>}
       {Array.from({ length: CERT_WORLDS }, (_, w) => {
-        const done = !!board[`w${w}t15`]
         const cert = mine?.find((c) => c.world === w)
+        const done = !!cert || verifiedBosses.includes(w)
         return (
           <div className="card" key={w} style={focus === w ? { borderColor: 'hsl(var(--accent))' } : undefined}>
             <h3>
               <Icon name={done ? 'certificate' : 'lock'} /> {WORLD_NAMES[w]} · {WORLD_TAGS[w]}
             </h3>
             {!done ? (
-              <p className="note">Vença o chefão deste mundo para liberar.</p>
+              <p className="note">Conclua a trilha e vença o chefão com sua conta conectada. Se você já tinha concluído o mundo antes da atualização, refaça o chefão.</p>
             ) : (
               <div className="copyrow">
                 {cert && (

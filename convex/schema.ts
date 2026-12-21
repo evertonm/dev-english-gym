@@ -53,6 +53,16 @@ export default defineSchema({
     board: v.optional(v.record(v.string(), v.number())),
     diceDay: v.optional(v.string()),
     diceVal: v.optional(v.number()),
+    verifiedBosses: v.optional(v.array(v.number())),
+    practiceAttempt: v.optional(v.object({
+      id: v.string(), target: v.string(), started: v.number(), day: v.string(),
+      indices: v.array(v.number()), picks: v.array(v.number()),
+    })),
+    attemptCount: v.optional(v.number()),
+    attemptDay: v.optional(v.string()),
+    rewards: v.optional(v.record(v.string(), v.number())),
+    rewardDay: v.optional(v.string()),
+    goalDay: v.optional(v.string()),
     // Server-side XP guard: XP gained on the server day `srvDay` so far.
     srvDay: v.optional(v.string()),
     srvGain: v.optional(v.number()),
@@ -94,13 +104,14 @@ export default defineSchema({
     count: v.number(),
     // Voice transcriptions today (cheap, so they don't use the message quota; capped separately)
     stt: v.optional(v.number()),
+    tts: v.optional(v.number()),
     inputTokens: v.optional(v.number()),
     outputTokens: v.optional(v.number()),
     textCostMicros: v.optional(v.number()),
     measuredCalls: v.optional(v.number()),
   }).index("by_user_day", ["userId", "day"]).index("by_day", ["day"]),
   // Web push subscriptions (one per browser). The client keeps last/streak up to date so reminders
-  // work for guests too. tz = minutes east of UTC (Brasília = -180); hour = local reminder hour.
+  // require login for new subscriptions. tz = minutes east of UTC (Brasília = -180); hour = local reminder hour.
   pushSubs: defineTable({
     endpoint: v.string(),
     p256dh: v.string(),

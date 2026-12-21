@@ -8,13 +8,14 @@ import { APP_TABS, normalizedPath } from '../../shared/routes'
 import { UNITS, LESSONS, LEVELS } from './data'
 import { CONVERSATION_SCENARIOS as SCEN, conversationSuggestion } from '../../shared/conversation'
 import { createSpeechPlayer } from './speech'
+import { emOk, emNorm } from '../../shared/emoji-answer'
 import { voiceDisabled } from './privacy-preferences'
 import { canRecordReply, coachMuted, createReplyRecorder, replyControls, setCoachMuted } from './spoken-reply'
 import { pronOf } from './pron'
 import { WHY } from './why'
 import { EXPLAIN } from './explain'
 import { BOSSES } from './bosses'
-import { BANK, seeded } from './bank'
+import { seeded } from './random'
 import { XWORDS } from './xwords'
 import { XWORDS2 } from './xwords2'
 const XALL=[...XWORDS,...XWORDS2];
@@ -23,7 +24,7 @@ import { TERMO_ANSWERS, TERMO_EXTRA } from './termo-words'
 import { EMOJI_IDIOMS } from './emoji-idioms'
 import { brasiliaDay, isWorkoutId, WORKOUT_EVENTS, WORKOUT_IDS, workoutForDay } from '../../shared/workout'
 import { WORKOUTS } from './workout'
-import { addGuestCompletion, GUEST_PRACTICE_KEY, GUEST_PRACTICE_LIMIT, guestActivitiesFromProgress, guestRemaining, readGuestCompletions } from './guest-practice'
+import { addGuestCompletion, GUEST_PRACTICE_LIMIT, guestRemaining } from './guest-practice'
 import type { LoginTarget, PracticeTarget } from './guest-practice'
 import { bossAchievement, completedTopics, lessonShareTopic, practiceTechnique, quizTechniqueId, unitShareTopic } from './achievement'
 import type { Achievement } from './achievement'
@@ -46,11 +47,6 @@ for (const l of LESSONS) (l.q as any[]).forEach((q: any, i: number) => {
   q.practiceTopicId = techniqueId ? 'technique-' + techniqueId : 'lesson-' + l.id;
   bossTopicLabels.set(q.practiceTopicId, lessonShareTopic(l));
 })
-for (const bank of BANK) for (const q of bank) {
-  if (!q.why) continue;
-  q.practiceTopicId = 'bank-' + Math.floor(seeded(q[0] + '\n' + q.why)() * 2 ** 32).toString(36);
-  bossTopicLabels.set(q.practiceTopicId, q.why);
-}
 import { AI_TIERS, aiLimitFor } from '@convex/perks'
 
 export type GymProgress = {
@@ -67,6 +63,12 @@ export type GymDeps = {
   initial: () => Partial<GymProgress> | null
   initialGuestProgress?: () => Partial<GymProgress> | null
   save: (p: GymProgress) => void
+  rounds?: {
+    begin: (target:string) => Promise<{id:string;order:number[];questions:{prompt:string;options:string[]}[]}>
+    answer: (id:string,index:number,choice:string) => Promise<{correct:string;why:string}>
+    finish: (id:string,answers:string[]) => Promise<{xp:number;right:number;passed:boolean}>
+    activity: (target:string,answers:string[]) => Promise<{xp:number;value:number}>
+  }
   practiceCompleted?: () => void
   isAuthed: () => boolean
   practiceAccess?: () => 'member' | 'guest' | 'restoring'
@@ -171,36 +173,63 @@ const norm=s=>s.toLowerCase().replace(/[^a-z0-9' ]/g,'').split(/\s+/).filter(Boo
 const DEF=()=>({xp:0,streak:0,last:'',units:{},lessons:{},goal:50,dayXp:0,dayKey:'',freezes:0,days:[],badges:[],lvl:0,chats:0,reviews:0,goals:0,board:{},diceDay:'',diceVal:0});
 let S=Object.assign(DEF(),deps.initial()||{});
 const save=()=>{try{deps.save(S)}catch(e){}};
-let guestCompletions: PracticeTarget[] | null = null;
-
-function readGuestPractice() {
-  let stored = null;
-  try { stored = localStorage.getItem(GUEST_PRACTICE_KEY) } catch {}
-  if (guestCompletions === null) {
-    if (stored !== null) guestCompletions = readGuestCompletions(stored);
-    else {
-      const quizKeys = LEVELS.flatMap((_, w) => worldTiles(w)
-        .filter(t => ['quiz', 'sprint', 'rev', 'chefe'].includes(t.k))
-        .map(t => t.key));
-      const progress = deps.initialGuestProgress ? deps.initialGuestProgress() : S;
-      writeGuestPractice(guestActivitiesFromProgress(progress ?? {}, quizKeys, WORKOUT_IDS));
+const official=()=>!!deps.rounds && practiceAccess()==='member';
+let opening=false;
+async function beginRound(target:string) {
+  if(!official())return null;
+  if(opening)return false;
+  const account=deps.conversationAccount?.();
+  opening=true;
+  try {
+    const round=await deps.rounds.begin(target);
+    return account===deps.conversationAccount?.()?round:false;
+  } catch {toast('Não foi possível abrir a atividade. Confira se ela está liberada e tente novamente.');return false}
+  finally {opening=false}
+}
+function remoteQuestions(round) {
+  return round.questions.map(({prompt,options},i)=>Object.assign([prompt,options],{_lv:Math.floor(i/3)}))
+}
+async function confirmRound(current) {
+  if(!current.round)return !official();
+  if(current.sending)return false;
+  current.sending=true;
+  try {
+    const result=await deps.rounds.finish(current.round.id,current.answers||[]);
+    if(![les,sess,emo].includes(current))return false;
+    current.credit=result.xp;
+    current.right=result.right;
+    if(!result.passed && !current.board && !current.place && current!==emo){
+      current.over=true;
+      $('#sbody').innerHTML='<div class="end"><p class="big">Quase lá!</p><p>Você acertou '+result.right+' questões. Acerte pelo menos '+(current===sess?'70%':'60%')+' para avançar.</p><p>+'+result.xp+' XP</p></div>';
+      $('#fb').className='fb';
+      $('#fb').innerHTML='<button class="btn" id="back">Voltar ao tabuleiro</button>';
+      return false;
     }
-  } else if (stored !== null) {
-    guestCompletions = readGuestCompletions(stored).reduce(addGuestCompletion, guestCompletions);
-  }
-  return guestCompletions;
+    return true;
+  } catch { if([les,sess,emo].includes(current)){closeSession();toast('Não foi possível confirmar a atividade. Abra a atividade novamente.')}return false }
 }
-
-function writeGuestPractice(completions: PracticeTarget[]) {
-  guestCompletions = completions;
-  try { localStorage.setItem(GUEST_PRACTICE_KEY, JSON.stringify(completions)) } catch {}
+async function extra(target:string,answers:string[]=[]){
+  const account=deps.conversationAccount?.();
+  try{
+    const result=await deps.rounds.activity(target,answers);
+    return account===deps.conversationAccount?.()?result:null;
+  }catch{toast('Não foi possível confirmar a atividade. Confira seu progresso e tente novamente.');return null}
 }
-
+let guestCompletions: PracticeTarget[] = [];
+function readGuestPractice(){return guestCompletions}
+function writeGuestPractice(done:PracticeTarget[]){guestCompletions=done}
 function allowPractice(target: LoginTarget) {
   const access = practiceAccess();
   if (access === 'member') return true;
   if (access === 'restoring') {
     toast('Estamos verificando sua sessão. Tente de novo em instantes.');
+    return false;
+  }
+  // Three demos remain public. Reopening a page never opens additional account activities.
+  if (deps.rounds) {
+    const sample = ['lesson:past','unit:standup','mission:daily-login']
+    if (sample.includes(target)) return true;
+    deps.login(target, guestRemaining(readGuestPractice())===0);
     return false;
   }
   if (guestRemaining(readGuestPractice()) > 0) return true;
@@ -220,7 +249,7 @@ function practiceAccess() {
   return deps.practiceAccess?.() ?? (deps.isAuthed() ? 'member' : 'guest');
 }
 const dayStr=d=>d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate();
-const today=()=>dayStr(new Date());
+const today=()=>brasiliaDay(Date.now()).split('-').map(Number).join('-');
 const parseDay=t=>{const [y,m,d]=String(t).split('-').map(Number);return new Date(y,(m||1)-1,d||1)};
 const daysBetween=(a,b)=>Math.round((parseDay(b)-parseDay(a))/864e5);
 
@@ -279,7 +308,9 @@ function bumpDay(ev){
   if(MILESTONES.includes(S.streak)){const b=S.streak*5;S.xp+=b;addDayXp(b);ev.push({k:'milestone',n:S.streak,xp:b})}
 }
 // Every activity pays XP through here, so the streak bonus, daily goal, ranks, levels and badges stay consistent.
-function award(base, isPractice=true){
+function award(base, isPractice=true, confirmed=0){
+  // Live query updates the account. This function only computes demo rewards.
+  if(official())return {base:confirmed,bonus:0,mu:1,goalBonus:0,total:confirmed,ev:[]};
   const ev=[],rank0=rankOf(S.xp).i,lv0=openLv(),day0=dayXpNow();
   bumpDay(ev);
   const mu=mult(S.streak),bonus=Math.round(base*(mu-1)),gain=base+bonus;
@@ -322,9 +353,6 @@ function updateHeader(){
   $('#rankname').textContent=rankOf(S.xp).name;
 }
 // Compact "today" strip: daily goal, streak bonus and shields.
-// One dice roll per device per day, whoever is signed in (signing out must not give a free re-roll).
-const DICE_DEV_KEY='devenglish-dice';
-function deviceDice(){try{const d=JSON.parse(localStorage.getItem(DICE_DEV_KEY)||'{}');return{day:d.day||'',val:+d.val||0}}catch(e){return{day:'',val:0}}}
 function todayHtml(){
   const d=dayXpNow(),g=Math.min(1,d/S.goal),st=liveStreak(),mu=mult(st);
   return '<section class="daily"><div class="dg"><div class="gl"><span>'+(d>=S.goal?ic('target-arrow')+' Meta de hoje batida!':'Meta de hoje')+'</span><b>'+Math.min(d,S.goal)+'/'+S.goal+' xp</b></div><div class="prog"><i style="width:'+(g*100)+'%"></i></div></div>'+
@@ -336,21 +364,15 @@ let sess=null,les=null,rev=null;
 let chat={scen:null,msgs:[],items:[],busy:false,err:''};
 let chatPhase='ready', chatTyping=false, chatMuted=coachMuted();
 const conversationInteractions=new Map();
-const conversationInteractionKey=account=>'devenglish-conversation-practice:'+account;
-function conversationLastInteraction(account){
-  const recent=conversationInteractions.get(account)||0;
-  try{return Math.max(recent,Number(localStorage.getItem(conversationInteractionKey(account)))||0)}catch(e){return recent}
-}
+function conversationLastInteraction(account){return conversationInteractions.get(account)||0}
 function markConversationInteraction(){
-  const account=deps.conversationAccount?.();if(!account)return;
-  const time=Date.now();
-  conversationInteractions.set(account,time);
-  try{localStorage.setItem(conversationInteractionKey(account),String(time))}catch(e){}
+  const account=deps.conversationAccount?.();
+  if(account)conversationInteractions.set(account,Date.now());
 }
 // Conversation level follows the learner's open level (CEFR); they can pick a lower one.
-const CHATLV_KEY='devenglish-chatlv';
+let selectedLevel=-1;
 const maxChatLevel=()=>(deps.quota()||{}).admin?PROG-1:openLv();
-function chatLevel(){let v=-1;try{const r=localStorage.getItem(CHATLV_KEY);if(r!==null&&r!=='')v=+r}catch(e){}const mx=maxChatLevel();return v<0||v>mx?mx:v}
+function chatLevel(){const mx=maxChatLevel();return selectedLevel<0||selectedLevel>mx?mx:selectedLevel}
 // Lessons set a sink while they are listening for pronunciation practice.
 let dictSink=null;
 let listening=false;
@@ -426,8 +448,8 @@ const pickVoice=()=>{try{const vs=speechSynthesis.getVoices().filter(v=>v.localS
 try{if(browserVoice()){pickVoice();speechSynthesis.onvoiceschanged=pickVoice}}catch(e){}
 // Lesson narration: the explanation in Portuguese, then each example in English and its translation.
 // Starts by itself when a lesson card opens; the learner can turn it off (remembered on this device).
-const NARR_KEY='devenglish-narration';
-const narrOn=()=>{try{return localStorage.getItem(NARR_KEY)!=='off'}catch(e){return true}};
+let narration=true;
+const narrOn=()=>narration;
 // Natural voice (OpenAI TTS, not persisted on the server), with local device voice as fallback.
 const player=typeof Audio!=='undefined'?new Audio():null;
 const voicePlayer=createSpeechPlayer(player,()=>{if(browserVoice())speechSynthesis.cancel()});
@@ -539,13 +561,15 @@ function renderBook(){
 }
 
 /* ---------- training session ---------- */
-function startSession(ui){
+async function startSession(ui){
   if (!canStartPractice(UNITS[ui], 'treino')) return;
   if (!allowPractice('unit:' + UNITS[ui].id)) return;
-  const order=shuffle([0,1,2,3,4,5,6,7]),types=['listen','gap','build','reverse'];
+  const round=await beginRound('unit:'+UNITS[ui].id);
+  if(round===false)return;
+  const order=round?.order??shuffle([0,1,2,3,4,5,6,7]),types=['listen','gap','build','reverse'];
   const q=order.map((pi,i)=>({pi,type:types[i%4]}));
   q.push({pi:order[0],type:'build'},{pi:order[1],type:'listen'});
-  sess={ui,queue:q,pos:0,right:0,total:q.length};
+  sess={round,answers:[],ui,queue:q,pos:0,right:0,total:q.length};
   openSess();renderEx();
 }
 function renderEx(){
@@ -588,19 +612,21 @@ function drawBuild(){
   $('#pool').innerHTML=sess.pool.map((t,k)=>'<button class="chip'+(sess.picked.includes(k)?' used':'')+'" data-pick="'+k+'">'+esc(t.w)+'</button>').join('');
   const c=$('#check');if(c)c.disabled=sess.picked.length!==sess.pool.length;
 }
-function grade(ok){
+function grade(ok,choice){
   const q=sess.queue[sess.pos];sess.done=true;
+  if(!q.retry)sess.answers.push(choice);
   if(ok&&!q.retry)sess.right++;
   if(!ok&&!q.retry)sess.queue.push({pi:q.pi,type:q.type,retry:true});
   const fb=$('#fb');fb.className='fb '+(ok?'ok':'no');sfx(ok?'ok':'no');
   fb.innerHTML='<div class="v">'+(ok?'Isso aí!':'Quase. O certo é:')+'</div><div class="row"><span><span class="en">'+esc(sess.cur.en)+'</span>'+pronHtml(sess.cur.en)+'<span class="pt">'+esc(sess.cur.pt)+'</span></span>'+(canSpeak()?'<button class="ico" data-act="say" aria-label="Ouvir">'+SPK+'</button>':'')+'</div><button class="btn" id="next">Continuar</button>';
   speak(sess.cur.en);
 }
-function finish(){
+async function finish(){
+  if(!await confirmRound(sess))return;
   const acc=sess.right/sess.total,st=acc>=.9?3:acc>=.7?2:1,u=UNITS[sess.ui];
   S.units[u.id]=Math.max(S.units[u.id]||0,st);try{deps.track('unit_done',u.id)}catch(e){}
   completeGuestPractice('unit:' + u.id);
-  const r=award(sess.right*10),gain=r.total;
+  const r=award(sess.right*10,true,sess.credit),gain=r.total;
   sessionAchievement = {
     title: 'Treino concluído!',
     description: 'Pratiquei ' + u.t + ' no Dev English Gym.',
@@ -653,7 +679,7 @@ function gradeRev(ok){
   speak(it.better);
 }
 function finishRev(){
-  S.reviews+=rev.list.length;const r=award(rev.right*5+(rev.list.length-rev.right)*2),gain=r.total;rev.over=true;
+  if(!official())S.reviews+=rev.list.length;const r=award(rev.right*5+(rev.list.length-rev.right)*2),gain=r.total;rev.over=true;
   $('#bar').style.width='100%';
   $('#sbody').innerHTML='<div class="end">'+MASCOT+pushAsk()+'<p class="big">Revisão feita!</p><div class="kv"><div><b>'+rev.right+'/'+rev.list.length+'</b>certas</div><div><b>+'+gain+'</b>xp</div></div>'+rewardsHtml(r)+'<p class="note">As que você acertou voltam daqui a alguns dias. As que errou voltam amanhã.</p></div>';
   const fb=$('#fb');fb.className='fb';fb.innerHTML='<button class="btn" id="back">Voltar</button>';
@@ -702,18 +728,18 @@ $('#sess').addEventListener('click',e=>{
   if(b.dataset.act==='say'){speak(sess.cur.en);return}
   if(b.dataset.act==='slow'){speak(sess.cur.en,true);return}
   if(b.dataset.act==='reveal'){$('#rev').classList.remove('hidden');b.classList.add('hidden');return}
-  if(b.id==='next'){sess.pos++;if(sess.pos>=sess.queue.length)finish();else renderEx();return}
-  if(sess.done||sess.over)return;
+  if(b.id==='next'&&!sess.sending){sess.pos++;if(sess.pos>=sess.queue.length)finish();else renderEx();return}
+  if(sess.done||sess.over||sess.sending)return;
   if(b.dataset.opt!==undefined){
     const i=+b.dataset.opt,ok=i===sess.answer;
     root.querySelectorAll('#sbody .opt').forEach((o,k)=>{if(k===sess.answer)o.classList.add('ok');else if(k===i)o.classList.add('no')});
     const g=$('#gapslot');if(g)g.textContent=sess.opts[sess.answer];
     const r=$('#rev');if(r)r.classList.remove('hidden');
-    grade(ok);return;
+    grade(ok,sess.opts[i]);return;
   }
   if(b.dataset.pick!==undefined){const k=+b.dataset.pick;if(!sess.picked.includes(k)){sess.picked.push(k);drawBuild()}return}
   if(b.dataset.un!==undefined){sess.picked.splice(+b.dataset.un,1);drawBuild();return}
-  if(b.id==='check'){grade(sess.picked.map(k=>sess.pool[k].w).join(' ')===sess.tokens.join(' '))}
+  if(b.id==='check'){const actual=sess.picked.map(k=>sess.pool[k].w).join(' ');grade(actual===sess.tokens.join(' '),actual)}
 });
 
 /* ---------- lessons: teach, quiz, write, speak ---------- */
@@ -733,13 +759,17 @@ function renderLearn(){
 // Skipping a world = beating the previous world's boss.
 /* ---------- placement test (onboarding): 3 questions per level, A2 to C2 ---------- */
 const PLACE_PER=3;
-function startPlacement(){
-  const qs=[];
-  for(let w=0;w<PROG;w++){
-    const pool=shuffle(LESSONS.filter(l=>l.lv===w).flatMap(l=>l.q).concat(BANK[w]||[])).slice(0,PLACE_PER);
+async function startPlacement(){
+  if(practiceAccess()==='restoring')return;
+  if(deps.rounds&&!official()){deps.login('level-test');return}
+  const round=await beginRound('placement');
+  if(round===false)return;
+  const qs=round?remoteQuestions(round):[];
+  if(!round)for(let w=0;w<PROG;w++){
+    const pool=shuffle(LESSONS.filter(l=>l.lv===w).flatMap(l=>l.q)).slice(0,PLACE_PER);
     for(const q of pool){const c=q.slice();c._lv=w;if(q.practiceTopicId)c.practiceTopicId=q.practiceTopicId;qs.push(c)}
   }
-  les={li:-1,L:{id:'placement',t:'Teste de nível',q:qs,c:[],w:null,sp:[]},place:{byLv:new Array(PROG).fill(0)},steps:qs.map(q=>({k:'quiz',q})),pos:0,right:0,wrote:false,spoke:0,busy:false,say:'',heard:''};
+  les={round,li:-1,L:{id:'placement',t:'Teste de nível',q:qs,c:[],w:null,sp:[]},place:{byLv:new Array(PROG).fill(0)},steps:qs.map(q=>({k:'quiz',q})),pos:0,right:0,wrote:false,spoke:0,busy:false,say:'',heard:''};
   try{deps.track('placement','start')}catch(e){}
   openSess();renderStep();
 }
@@ -749,8 +779,8 @@ function finishPlacement(){
   for(let w=0;w<lv;w++)S.board['w'+w+'t15']=1;
   if(lv>0)S.lvl=Math.max(S.lvl||0,lv);
   boardW=lv;
-  const r=award(les.right*2),gain=r.total;
-  try{deps.track('placement','lv'+lv);localStorage.setItem('gym.placed','1')}catch(e){}
+  const r=award(les.right*2,true,les.credit),gain=r.total;
+  try{deps.track('placement','lv'+lv)}catch(e){}
   dictSink=null;les.over=true;$('#bar').style.width='100%';
   const rows=byLv.map((n,w)=>'<li><span class="ptag">'+LEVELS[w].tag+'</span> '+esc(LEVELS[w].t)+' <b>'+n+'/'+PLACE_PER+'</b></li>').join('');
   $('#sbody').innerHTML='<div class="end">'+MASCOT+'<p class="big">Seu nível: '+esc(LEVELS[lv].tag)+' · '+esc(LEVELS[lv].t)+'</p>'+
@@ -762,12 +792,14 @@ function finishPlacement(){
 function startTest(lv){
   if (lv>0 && LEVELS[lv]) startBoardQuiz(lv-1,worldTiles(lv-1)[15],true);
 }
-function startLesson(li){
+async function startLesson(li){
   const L=LESSONS[li];
   if (!canStartPractice(L, 'aula')) return;
   if (!allowPractice('lesson:' + L.id)) return;
+  const round=await beginRound('lesson:'+L.id);
+  if(round===false)return;
   const steps=[...L.c.map(c=>({k:'card',c})),...L.q.map(q=>({k:'quiz',q})),...(L.w?[{k:'write'}]:[]),...L.sp.map(t=>({k:'speak',t}))];
-  les={li,L,steps,pos:0,right:0,wrote:false,spoke:0,busy:false,say:'',heard:''};
+  les={round,answers:[],li,L,steps,pos:0,right:0,wrote:false,spoke:0,busy:false,say:'',heard:''};
   openSess();renderStep();
 }
 const listenRow=()=>canSpeak()?'<div class="listen"><button class="play" data-act="say" aria-label="Ouvir">'+SPK+'</button><button class="pill" data-act="slow">Mais devagar</button></div>':'';
@@ -809,7 +841,25 @@ function showHeard(){
   el.innerHTML='O microfone entendeu: <span class="en">'+esc(les.heard)+'</span><br>'+pc+'% igual à frase.'+(pc<70?' Ouça de novo e tente outra vez.':' Boa.');
 }
 function speakState(){const r=$('#rec');if(r)r.textContent=listening?'Parar':(les.heard?'Gravar de novo':'Gravar minha fala');if(!listening)showHeard()}
-function gradeQuiz(i){
+async function gradeQuiz(i){
+  if(les.busy||les.sending)return;
+  if(les.round && (les.board||les.place)){
+    const active=les;
+    active.busy=true;
+    try {
+      const result=await deps.rounds.answer(active.round.id,active.pos,active.opts[i]);
+      if(les!==active)return;
+      active.answer=active.opts.indexOf(result.correct);
+      const item=active.steps[active.pos].q;
+      item[1]=[result.correct,...active.opts.filter(x=>x!==result.correct)];
+      item.why=result.why;
+      item.practiceTopicId='bank-'+Math.floor(seeded(item[0]+'\n'+item.why)()*2**32).toString(36);
+      bossTopicLabels.set(item.practiceTopicId,item.why);
+    }catch{
+      if(les===active){closeSession();toast('Não foi possível confirmar a resposta. Reabra a atividade.')}
+      return;
+    }finally{active.busy=false}
+  }else if(les.round)les.answers.push(les.opts[i]);
   const st=les.steps[les.pos],[q,o,sayIt]=st.q,ok=i===les.answer,gap=q.includes('___');les.done=true;
   if(ok){
     les.right++;
@@ -874,7 +924,7 @@ function finishBoard(){
   if(pass&&b.kind==='chefe')setTimeout(()=>sfx('fanfare'),700);
   if(pass&&b.kind==='chefe'&&!LEVELS[b.w].free)S.lvl=Math.min(PROG-1,Math.max(S.lvl||0,b.w+1));
   const bonus=pass&&first?{quiz:10,sprint:15,rev:15,chefe:50,daily:40}[b.kind]||0:0;
-  const r=award(les.right*5+bonus),gain=r.total;
+  const r=award(les.right*5+bonus,true,les.credit),gain=r.total;
   dictSink=null;les.over=true;$('#bar').style.width='100%';
   const nextW=b.w+1<PROG?WORLD[b.w+1]:'';
   const title=pass?(b.kind==='chefe'?'Chefão derrotado!':b.kind==='daily'?'Desafio do dia concluído!':b.kind==='emoji'?'Emoji idioms: mandou bem!':'Casa concluída!'):'Quase lá!';
@@ -890,17 +940,18 @@ function finishBoard(){
     (structure ? '<p><b>Estrutura em inglês</b><br>'+esc(structure.pattern)+'<br><i lang="en">'+esc(structure.example)+'</i></p>' : '')+
     '</div>' : '';
   $('#sbody').innerHTML='<div class="end">'+(B?'<div class="bossend'+(pass?' down':'')+'">'+B.av+'</div><p class="bossline">'+esc(B.name)+': “'+esc(pass?B.win:B.lose)+'”</p>':MASCOT)+pushAsk()+'<p class="big">'+title+'</p><div class="kv"><div><b>'+les.right+'/'+n+'</b>certas (precisa '+b.need+')</div><div><b>+'+gain+'</b>xp</div></div>'+learned+rewardsHtml(r,!pass)+'<p class="note">'+esc(note)+'</p></div>';
-  const certBtn=pass&&b.kind==='chefe'&&!LEVELS[b.w].free&&deps.open?'<button class="btn alt" data-panel="cert:'+b.w+'">'+ic('certificate')+' Emitir certificado</button>':'';
+  const certBtn=pass&&!b.placement&&b.kind==='chefe'&&!LEVELS[b.w].free&&deps.open?'<button class="btn alt" data-panel="cert:'+b.w+'">'+ic('certificate')+' Emitir certificado</button>':'';
   const fb=$('#fb');fb.className='fb';fb.innerHTML='<button class="btn" id="back">Voltar ao tabuleiro</button>'+certBtn+(deps.open?'<button class="btn alt" id="studyplan">Meu plano · próxima atividade</button>':'')+sessionShareButton();
 }
-function finishLesson(){
+async function finishLesson(){
+  if(!await confirmRound(les))return;
   if(les.board){finishBoard();return}
   if(les.test){finishTest();return}
   if(les.place){finishPlacement();return}
   const L=les.L,st=les.right>=L.q.length?3:les.right>=L.q.length*.6?2:1;
   S.lessons[L.id]=Math.max(S.lessons[L.id]||0,st);try{deps.track('lesson_done',L.id)}catch(e){}
   completeGuestPractice('lesson:' + L.id);
-  const r=award(les.right*10+(les.wrote?20:0)+les.spoke*5),gain=r.total;
+  const r=award(les.right*10+(les.wrote?20:0)+les.spoke*5,true,les.credit),gain=r.total;
   sessionAchievement = {
     title: 'Aula concluída!',
     description: 'Concluí a aula “' + L.t + '” na minha trilha de inglês para devs.',
@@ -921,12 +972,12 @@ function lessonClick(b){
   if(b.id==='quit'||b.id==='back'){closeSession();return}
   if(b.id==='tochat'){closeSession();showTab('chat');return}
   if(b.id==='nextlesson'){const n=les.li+1;startLesson(n);return}
-  if(les.over)return;
+  if(les.over||les.sending)return;
   const st=les.steps[les.pos];
   if(b.dataset.act==='say'){if(les.say)speak(les.say);return}
   if(b.dataset.act==='slow'){if(les.say)speak(les.say,true);return}
   if(b.dataset.ex!==undefined&&st.k==='card'){speak(sayable(st.c.ex[+b.dataset.ex][0]));return}
-  if(b.dataset.narr){const on=!narrOn();try{localStorage.setItem(NARR_KEY,on?'on':'off')}catch(e){}
+  if(b.dataset.narr){const on=!narrOn();narration=on;
     b.setAttribute('aria-pressed',String(on));b.innerHTML=on?ic('volume')+' Narração ligada':ic('volume-off')+' Narração desligada';
     if(on)narrateCard(st,les.L);else stopAudio();return}
   if(b.id==='rec'&&dict){
@@ -958,8 +1009,8 @@ async function turn(){
     const last=chat.items[chat.items.length-1];
     if(last&&last.who==='me'){
       last.better=o.better||'';last.tip=o.tip||'';
-      S.chats++;const g=award(5);updateHeader();sfx('coin');sfxEvents(g.ev,300);
-      toast('<b>+'+g.total+' xp</b>'+(g.ev.length?' · '+esc(evText(g.ev[0])):''));
+      if(!official())S.chats++;const g=award(5);updateHeader();sfx('coin');sfxEvents(g.ev,300);
+      if(g.total)toast('<b>+'+g.total+' xp</b>'+(g.ev.length?' · '+esc(evText(g.ev[0])):''));
       if(typeof o.better==='string'&&o.better&&!sameText(o.better,last.text)){try{deps.addMistake(last.text,o.better,typeof o.tip==='string'?o.tip:'')}catch(e){}}
     }
     chat.items.push({who:'ai',reply:o.reply,pt:o.pt||'',hint:o.hint||''});
@@ -1135,7 +1186,7 @@ $('#send').addEventListener('click',sendMsg);
 root.addEventListener('click',e=>{
   const pa=e.target.closest('[data-pushask]');if(pa){const box=pa.closest('.pushask');
     if(pa.dataset.pushask==='yes'){if(box)box.remove();togglePush(true)}
-    else{const a=askState();try{localStorage.setItem(ASK_KEY,JSON.stringify({n:(a.n||0)+1,until:Date.now()+3*864e5}))}catch(err){}if(box)box.remove()}
+    else{const a=askState();asked={n:(a.n||0)+1,until:Date.now()+3*864e5};if(box)box.remove()}
     return}
   const dly=e.target.closest('[data-daily]');if(dly){startDaily();return}
   const xwb=e.target.closest('[data-xword]');if(xwb){startXword();return}
@@ -1147,7 +1198,7 @@ root.addEventListener('click',e=>{
   const pl=e.target.closest('[data-placement]');if(pl){e.preventDefault();startPlacement()}
 },{signal:rootEvents.signal});
 root.addEventListener('click',e=>{const b=e.target.closest('[data-login]');if(b&&!b.closest('#log')){e.preventDefault();deps.login()}},{signal:rootEvents.signal});
-$('#scen').addEventListener('change',e=>{if(e.target.id!=='chatlv')return;try{localStorage.setItem(CHATLV_KEY,e.target.value)}catch(err){}
+$('#scen').addEventListener('change',e=>{if(e.target.id!=='chatlv')return;selectedLevel=+e.target.value;
   if(chat.scen&&!chat.busy){toast('Nível <b>'+esc(LEVELS[+e.target.value].tag)+'</b>: conversa recomeçada.');startScen(chat.scen)}});
 $('#say').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();sendMsg()}});
 $('#reply-mic').addEventListener('click',()=>{
@@ -1374,13 +1425,13 @@ function tileInfo(t){
   return{title:'Início',ex:'',desc:'Sua jornada neste mundo começa aqui.',xp:'',go:'',again:''};
 }
 // Termo (Wordle-style) in English: one 5-letter word per day, 6 tries, shareable result.
-let tm=null;const TM_KEY='devenglish-termo',TM_START=Date.UTC(2026,10,23);
+let tm=null;const TM_START=Date.UTC(2026,10,23);
 let tmValid=null;
 function tmWords(){
   if(tmValid)return tmValid;const v=new Set(TERMO_EXTRA);TERMO_ANSWERS.forEach(([w])=>v.add(w));
   const add=t=>String(t||'').toLowerCase().split(/[^a-z]+/).forEach(w=>{if(w.length===5)v.add(w)});
   XALL.forEach(([w])=>add(w));UNITS.forEach(u=>u.p.forEach(p=>add(p[0])));LESSONS.forEach(l=>{l.c.forEach(c=>c.ex.forEach(e=>add(e[0])));l.q.forEach(q=>{add(q[0]);(q[1]||[]).forEach(add)});l.sp.forEach(add)});
-  BANK.forEach(lv=>lv.forEach(q=>{add(q[0]);(q[1]||[]).forEach(add)}));
+
   return tmValid=v;
 }
 function tmToday(){
@@ -1396,7 +1447,6 @@ function tmScore(guess,word){
 }
 function startTermo(){
   const t=tmToday();let saved=S.termo||{};
-  if(saved.day!==today()){try{saved=JSON.parse(localStorage.getItem(TM_KEY)||'{}')}catch(e){}} // older versions kept it only here
   const guesses=saved.day===today()?(saved.guesses||[]).slice(0,6):[];
   if (!guesses.includes(t.word) && guesses.length < 6 && !allowPractice('game:termo')) return;
   sess=null;les=null;rev=null;xw=null;emo=null;
@@ -1405,7 +1455,7 @@ function startTermo(){
   openSess();renderTermo();tmFocus(0);
 }
 // Guesses go into the progress (saved to the account), so the game continues and stays locked on any device.
-function tmSave(){S.termo={day:today(),guesses:tm.guesses.slice()};save();try{localStorage.setItem(TM_KEY,JSON.stringify(S.termo))}catch(e){}}
+function tmSave(){S.termo={day:today(),guesses:tm.guesses.slice()};save()}
 function renderTermo(){
   $('#bar').style.width=(tm.guesses.length/6*100)+'%';
   const rows=[];for(let r=0;r<6;r++){const g=tm.guesses[r],cur=r===tm.guesses.length&&!tm.over;const sc=g?tmScore(g,tm.word):null;
@@ -1422,10 +1472,16 @@ function renderTermo(){
   const fb=$('#fb');fb.className='fb';fb.innerHTML=tm.over?'<div class="xbtns"><button class="btn" data-tshare="1">'+ic('share')+' Compartilhar</button><button class="btn alt" id="back">Voltar</button></div>':'';
 }
 function tmFocus(i){const el=root.querySelector('#sbody .tin[data-ti="'+i+'"]');if(el){el.focus();try{el.select()}catch(e){}}}
-function tmSubmit(){
-  if(!tm||tm.over)return;tm.msg='';tm.shake=false;const w=tm.cur.join('');
+async function tmSubmit(){
+  if(!tm||tm.over||tm.busy)return;tm.msg='';tm.shake=false;const w=tm.cur.join('');
   if(w.length<5){tm.msg='A palavra precisa de 5 letras.';tm.shake=true;sfx('no');renderTermo();tmFocus(Math.max(0,tm.cur.findIndex(x=>!x)));return}
   if(!tmWords().has(w)){tm.msg='Essa palavra não está na nossa lista.';tm.shake=true;sfx('no');renderTermo();tmFocus(4);return}
+  if(official()){
+    const cur=tm;cur.busy=true;
+    const result=await extra('termo',[w]);cur.busy=false;
+    if(!result||cur!==tm)return;
+    tm.gain=result.xp;
+  }
   tm.guesses.push(w);tm.cur=['','','','',''];tmSave();
   if(w===tm.word){tm.won=tm.over=true}else if(tm.guesses.length>=6)tm.over=true;
   if(tm.over)tmFinish();else sfx('tap');
@@ -1451,7 +1507,7 @@ $('#sbody').addEventListener('focusin',e=>{if(!tm)return;const el=e.target.close
 function tmFinish(){
   completeGuestPractice('game:termo');
   const key='termo:'+today(),first=!S.board[key];
-  if(first){S.board[key]=tm.won?1:2;if(tm.won){const r=award(30+(6-tm.guesses.length)*5);tm.gain=r.total}else save()}
+  if(first&&!official()){S.board[key]=tm.won?1:2;if(tm.won){const r=award(30+(6-tm.guesses.length)*5);tm.gain=r.total}else save()}
   sfx(tm.won?'fanfare':'no');const w=tm.word;setTimeout(()=>{if(tm&&tm.word===w)speak(w)},400);
   try{deps.track('board_done','termo'+(tm.won?':ok':':fail'))}catch(e){}
 }
@@ -1470,12 +1526,12 @@ function tmClick(b){
 
 
 // Daily crossword: English answers, Portuguese clues, the same puzzle for everyone each day.
-let xw=null;const XEN_KEY='devenglish-xword-lang';
+let xw=null;let englishHints=false;
 function startXword(){
   if (!S.board['xword:'+today()] && !allowPractice('game:xword')) return;
   const P=makeCrossword(XALL,seeded('xword'+today()),7,11);
   sess=null;les=null;rev=null;
-  const en=(()=>{try{return localStorage.getItem(XEN_KEY)==='en'}catch(e){return false}})();
+  const en=englishHints;
   xw={P,fill:P.grid.map(r=>r.map(x=>x===null?null:'')),dir:'a',r:P.entries[0].r,c:P.entries[0].c,over:false,reveals:0,en,usedPt:!en};
   const st=S.board['xword:'+today()];
   if(st){xw.fill=P.grid.map(r=>r.slice());xw.over=true;xw.given=st===2} // done or answers seen today: answers only, no replay
@@ -1490,8 +1546,8 @@ function renderXword(){
   const grid='<div class="xgrid" style="--cols:'+P.cols+'">'+P.grid.map((row,r)=>row.map((v,c)=>v===null?'<span class="xb"></span>':
     '<label class="xc" data-r="'+r+'" data-c="'+c+'">'+(nums[r+','+c]?'<small>'+nums[r+','+c]+'</small>':'')+'<input data-x="'+r+','+c+'" maxlength="2" value="'+esc((xw.fill[r][c]||'').toUpperCase())+'" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" inputmode="text" aria-label="Linha '+(r+1)+', coluna '+(c+1)+'"'+(xw.over?' readonly':'')+'></label>').join('')).join('')+'</div>';
   const list=d=>P.entries.filter(e=>e.dir===d).map(e=>'<button class="xclue" data-xe="'+P.entries.indexOf(e)+'"><b>'+e.num+'</b> '+esc(xw.en?e.en:e.clue)+' <small>('+e.word.length+')</small></button>').join('');
-  const lang='<div class="xlang" role="group" aria-label="Idioma das dicas"><button class="pill" data-xl="pt" aria-pressed="'+!xw.en+'">Dicas em PT</button><button class="pill" data-xl="en" aria-pressed="'+xw.en+'">Clues in English · +50% XP</button></div>';
-  $('#sbody').innerHTML='<p class="ask">Palavras-cruzadas do dia</p>'+(xw.over?'<p class="note">'+(xw.given?'Você viu as respostas de hoje. Amanhã tem uma cruzadinha nova!':'Você já completou a de hoje. Amanhã tem uma nova!')+'</p>':lang)+'<p class="note">'+(xw.en?'All in English: clues and answers. Tap a clue or a square and type.':'Dicas em português, respostas em inglês. Toque numa dica ou num quadrado e digite.')+(xw.en&&xw.usedPt?' <b>(o bônus de 50% vale só jogando do início ao fim em inglês)</b>':'')+'</p>'+grid+
+  const lang='<div class="xlang" role="group" aria-label="Idioma das dicas"><button class="pill" data-xl="pt" aria-pressed="'+!xw.en+'">Dicas em PT</button><button class="pill" data-xl="en" aria-pressed="'+xw.en+'">Clues in English</button></div>';
+  $('#sbody').innerHTML='<p class="ask">Palavras-cruzadas do dia</p>'+(xw.over?'<p class="note">'+(xw.given?'Você viu as respostas de hoje. Amanhã tem uma cruzadinha nova!':'Você já completou a de hoje. Amanhã tem uma nova!')+'</p>':lang)+'<p class="note">'+(xw.en?'All in English: clues and answers. Tap a clue or a square and type.':'Dicas em português, respostas em inglês. Toque numa dica ou num quadrado e digite.')+(!official()&&xw.en&&xw.usedPt?' <b>(o bônus de 50% vale só jogando do início ao fim em inglês)</b>':'')+'</p>'+grid+
     '<div class="xclues"><div><h3>'+(xw.en?'Across →':'Horizontais →')+'</h3>'+list('a')+'</div><div><h3>'+(xw.en?'Down ↓':'Verticais ↓')+'</h3>'+list('d')+'</div></div>';
   const fb=$('#fb');fb.className='fb';
   fb.innerHTML=xw.over?'<button class="btn" id="back">Voltar ao tabuleiro</button>':'<div class="xbtns"><button class="btn" data-xa="check">Verificar</button><button class="btn alt" data-xa="hint">Revelar letra</button><button class="btn alt" data-xa="give">Ver respostas</button></div>';
@@ -1506,20 +1562,29 @@ function xwHighlight(){
 function xwFocus(r,c){const i=root.querySelector('#sbody input[data-x="'+r+','+c+'"]');if(i){xw.r=r;xw.c=c;i.focus();try{i.select()}catch(err){}xwHighlight()}}
 function xwStep(d){const e=xwEntryAt(xw.r,xw.c,xw.dir);if(!e)return;const cells=xwCells(e),i=cells.findIndex(([r,c])=>r===xw.r&&c===xw.c),n=cells[i+d];if(n)xwFocus(n[0],n[1])}
 function xwSolved(){return xw.P.grid.every((row,r)=>row.every((v,c)=>v===null||xw.fill[r][c]===v))}
-function xwFinish(given){
+async function xwFinish(given){
+  if(official()&&xw.over)return;
+  if(official()){
+    xw.over=true;
+    const cur=xw;
+    const result=await extra('xword',given?[]:xw.P.entries.map(entry=>xwCells(entry).map(([r,c])=>xw.fill[r][c]).join('')));
+    if(cur!==xw)return;
+    if(!result){closeSession();return}
+    cur.credit=result.xp;
+  }
   completeGuestPractice('game:xword');
   xw.over=true;const key='xword:'+today(),first=!S.board[key];
   let r={total:0,ev:[]};
-  const enBonus=xw.en&&!xw.usedPt;
+  const enBonus=!official()&&xw.en&&!xw.usedPt;
   if(given){if(first){S.board[key]=2;save()}}
-  if(!given){if(first)S.board[key]=1;const base=first?40+Math.max(0,xw.P.entries.length*5-xw.reveals*5):10;r=award(enBonus?Math.round(base*1.5):base);sfx('fanfare')}
+  if(!given){if(first)S.board[key]=1;const base=first?40+Math.max(0,xw.P.entries.length*5-xw.reveals*5):10;r=award(enBonus?Math.round(base*1.5):base,true,xw.credit);sfx('fanfare')}
   renderXword();
   $('#sbody').insertAdjacentHTML('afterbegin','<div class="end xend">'+MASCOT+'<p class="big">'+(given?'Respostas reveladas':'Cruzadinha completa!')+'</p>'+(given?'<p class="note">Como você viu as respostas, a de hoje fica fechada. Amanhã tem uma nova!</p>':'<div class="kv"><div><b>'+xw.P.entries.length+'</b>palavras</div><div><b>+'+r.total+'</b>xp'+(enBonus?' 🇺🇸':'')+'</div></div>'+(enBonus?'<p class="note">Bônus de 50% por jogar tudo em inglês!</p>':'')+rewardsHtml(r))+'</div>');
   $('#sbody').scrollTop=0;try{deps.track('board_done','xword'+(given?':give':':ok'))}catch(e){}
 }
 function xwClick(b){
   if(b.id==='quit'||b.id==='back'){closeSession();return}
-  if(b.dataset.xl){const en=b.dataset.xl==='en';if(!en)xw.usedPt=true;xw.en=en;try{localStorage.setItem(XEN_KEY,en?'en':'pt')}catch(e){}const r=xw.r,c=xw.c;renderXword();xwFocus(r,c);return}
+  if(b.dataset.xl){const en=b.dataset.xl==='en';if(!en)xw.usedPt=true;xw.en=en;englishHints=en;const r=xw.r,c=xw.c;renderXword();xwFocus(r,c);return}
   if(b.dataset.xe!==undefined){const e=xw.P.entries[+b.dataset.xe];xw.dir=e.dir;const cells=xwCells(e),empty=cells.find(([r,c])=>!xw.fill[r][c])||cells[0];xwFocus(empty[0],empty[1]);return}
   const a=b.dataset.xa;if(!a||xw.over)return;
   if(a==='check'){
@@ -1555,16 +1620,14 @@ $('#sbody').addEventListener('pointerdown',e=>{if(!xw)return;const i=e.target.cl
 
 // Emoji idioms: type the expression the emojis stand for. Hints cost points; 5 per round, bonus once a day.
 const EMOJI_N=5;let emo=null;
-const emNorm=t=>String(t||'').toLowerCase().replace(/[’']/g,'').replace(/[^a-z0-9 ]+/g,' ').replace(/\b(a|an|the)\b/g,' ').replace(/\s+/g,' ').trim();
-function emDist(a,b){const m=a.length,n=b.length,d=Array.from({length:m+1},(_,i)=>[i]);for(let j=1;j<=n;j++)d[0][j]=j;
-  for(let i=1;i<=m;i++)for(let j=1;j<=n;j++)d[i][j]=Math.min(d[i-1][j]+1,d[i][j-1]+1,d[i-1][j-1]+(a[i-1]===b[j-1]?0:1));return d[m][n]}
-function emOk(guess,ans){const g=emNorm(guess),a=emNorm(ans);if(!g)return false;return g===a||emDist(g,a)<=Math.max(1,Math.floor(a.length/10))}
 // Hint 2: first letter of each word. Hint 3: the first half of each word.
 function emPattern(ans,more){return ans.split(' ').map(w=>{const keep=more?Math.ceil(w.length/2):1;let n=0;return w.replace(/[a-z]/gi,ch=>(n++<keep)?ch:'_')}).join('   ')}
-function startEmoji(){
+async function startEmoji(){
   if (!allowPractice('game:emoji')) return;
   sess=null;les=null;rev=null;xw=null;tm=null;
-  emo={list:shuffle(EMOJI_IDIOMS.slice()).slice(0,EMOJI_N),pos:0,pts:0,hints:0,state:'ask',msg:''};
+  const round=await beginRound('emoji');
+  if(round===false)return;
+  emo={round,answers:[],list:round?round.order.map(i=>EMOJI_IDIOMS[i]):shuffle(EMOJI_IDIOMS.slice()).slice(0,EMOJI_N),pos:0,pts:0,hints:0,state:'ask',msg:''};
   openSess();renderEmoji();
 }
 function renderEmoji(){
@@ -1578,31 +1641,32 @@ function renderEmoji(){
       (emo.msg?'<p class="tmmsg">'+esc(emo.msg)+'</p>':'');
     $('#sbody').innerHTML=h;
     const fb=$('#fb');fb.className='fb';
-    fb.innerHTML='<div class="xbtns"><button class="btn" data-em="ok">Responder</button><button class="btn alt" data-em="hint"'+(emo.hints>=3?' disabled':'')+'>'+ic('bulb')+' Dica (−1 ponto)</button><button class="btn alt" data-em="skip">Pular</button></div>';
+    fb.innerHTML='<div class="xbtns"><button class="btn" data-em="ok">Responder</button><button class="btn alt" data-em="hint"'+(emo.hints>=3?' disabled':'')+'>'+ic('bulb')+' Dica</button><button class="btn alt" data-em="skip">Pular</button></div>';
     const i=$('#emin');if(i)setTimeout(()=>{try{i.focus()}catch(e){}},50);
   }else{
     const good=emo.state==='right';
     h+='<div class="card"><span class="en">'+esc(ans)+'</span>'+pronHtml(ans)+'<span class="pt">'+esc(pt)+'</span></div><p class="note">Ex.: <i>'+esc(ex)+'</i></p>';
     $('#sbody').innerHTML=h;
     const fb=$('#fb');fb.className='fb '+(good?'ok':'no');
-    fb.innerHTML='<div class="v">'+(good?(emo.last===3?'Isso aí, sem dica! +3':emo.last>0?'Acertou! +'+emo.last:'Acertou, mas com todas as dicas (+0)'):'Essa era:')+'</div><button class="btn" data-em="next">'+(emo.pos+1<EMOJI_N?'Próxima':'Ver resultado')+'</button>';
+    fb.innerHTML='<div class="v">'+(good?(emo.last===3?'Isso aí! +3':emo.last>0?'Acertou! +'+emo.last:'Acertou, mas com todas as dicas (+0)'):'Essa era:')+'</div><button class="btn" data-em="next">'+(emo.pos+1<EMOJI_N?'Próxima':'Ver resultado')+'</button>';
   }
 }
 function emoAnswer(){
   const it=emo.list[emo.pos],i=$('#emin'),g=i?i.value:'';emo.typed=g;
   if(!emNorm(g)){emo.msg='Digite a expressão em inglês.';renderEmoji();return}
   // Each hint costs a point: 3 without hints, down to 0 after all three.
-  if(emOk(g,it[1])){emo.last=Math.max(0,3-emo.hints);emo.pts+=emo.last;emo.state='right';sfx('ok');renderEmoji();speak(it[1]);}
+  if(emOk(g,it[1])){emo.last=official()?3:Math.max(0,3-emo.hints);emo.pts+=emo.last;emo.state='right';sfx('ok');renderEmoji();speak(it[1]);}
   else{emo.msg='Ainda não. Tente de novo ou peça uma dica.';sfx('no');renderEmoji();const r=$('#emin');if(r){r.classList.add('shake');}}
 }
-function emoFinish(){
+async function emoFinish(){
+  if(!await confirmRound(emo))return;
   completeGuestPractice('game:emoji');
   const key='emoji:'+today(),first=!S.board[key],pass=emo.pts>=7;
   if(pass&&first)S.board[key]=1;
-  const r=award(emo.pts*3+(pass&&first?25:0));
+  const r=award(emo.pts*3+(pass&&first?25:0),true,emo.credit);
   $('#bar').style.width='100%';
   $('#sbody').innerHTML='<div class="end">'+MASCOT+'<p class="big">'+(pass?'Mandou bem nos emojis!':'Boa tentativa!')+'</p><div class="kv"><div><b>'+emo.pts+'/'+(EMOJI_N*3)+'</b>pontos</div><div><b>+'+r.total+'</b>xp</div></div>'+rewardsHtml(r)+
-    '<p class="note">'+(pass?(first?'Bônus de hoje garantido (+25). ':'')+'São quase 100 expressões: jogue outra rodada!':'Faça 7 pontos para ganhar o bônus do dia. Sem dica vale 3; cada dica tira 1 ponto.')+'</p></div>';
+    '<p class="note">'+(pass?(first?'Bônus de hoje garantido (+25). ':'')+'São quase 100 expressões: jogue outra rodada!':'Faça 7 pontos para ganhar o bônus do dia. Cada acerto vale 3 pontos.')+'</p></div>';
   const fb=$('#fb');fb.className='fb';fb.innerHTML='<div class="xbtns"><button class="btn" data-em="again">Outra rodada</button><button class="btn alt" id="back">Voltar</button></div>';
   try{deps.track('board_done','emoji'+(pass?':ok':':fail'))}catch(e){}
 }
@@ -1612,19 +1676,21 @@ function emoClick(b){
   if(a==='ok')emoAnswer();
   else if(a==='hint'){const i=$('#emin');emo.typed=i?i.value:'';if(emo.hints<3){emo.hints++;emo.msg=''}renderEmoji()}
   else if(a==='skip'){emo.state='wrong';emo.last=0;sfx('no');renderEmoji();speak(emo.list[emo.pos][1])}
-  else if(a==='next'){emo.pos++;emo.hints=0;emo.typed='';emo.msg='';emo.state='ask';if(emo.pos>=EMOJI_N)emoFinish();else renderEmoji()}
+  else if(a==='next'&&!emo.sending){emo.answers.push(emo.state==='right'?emo.typed:'');emo.pos++;emo.hints=0;emo.typed='';emo.msg='';emo.state='ask';if(emo.pos>=EMOJI_N)emoFinish();else renderEmoji()}
   else if(a==='again')startEmoji();
 }
 $('#sbody').addEventListener('keydown',e=>{if(emo&&emo.state==='ask'&&e.target.id==='emin'&&e.key==='Enter'){e.preventDefault();emoAnswer()}});
 
 // Daily challenge: 7 questions from the bank (levels already open), the same for everyone each day.
 const DAILY_N=7,DAILY_NEED=5;
-function startDaily(){
+async function startDaily(){
   if (!allowPractice('game:daily')) return;
+  const round=await beginRound('daily');
+  if(round===false)return;
   const ol=openLv(),rnd=seeded('daily'+today());
-  const all=[];for(let lv=0;lv<=ol;lv++)if(lvOpen(lv))all.push(...(BANK[lv]||[]));
-  const pool=all.map(q=>[rnd(),q]).sort((a,b)=>a[0]-b[0]).slice(0,DAILY_N).map(x=>x[1]);
-  les={li:-1,L:{id:'daily',t:'Desafio do dia',q:pool,c:[],w:null,sp:[]},board:{w:ol,key:'daily:'+today(),kind:'daily',need:DAILY_NEED},steps:pool.map(q=>({k:'quiz',q})),pos:0,right:0,wrote:false,spoke:0,busy:false,say:'',heard:''};
+  const all=[];for(let lv=0;lv<=ol;lv++)if(lvOpen(lv))all.push(...LESSONS.filter(l=>l.lv===lv).flatMap(l=>l.q));
+  const pool=round?remoteQuestions(round):all.map(q=>[rnd(),q]).sort((a,b)=>a[0]-b[0]).slice(0,DAILY_N).map(x=>x[1]);
+  les={round,li:-1,L:{id:'daily',t:'Desafio do dia',q:pool,c:[],w:null,sp:[]},board:{w:ol,key:'daily:'+today(),kind:'daily',need:DAILY_NEED},steps:pool.map(q=>({k:'quiz',q})),pos:0,right:0,wrote:false,spoke:0,busy:false,say:'',heard:''};
   openSess();renderStep();
 }
 function quickGames() {
@@ -1640,14 +1706,15 @@ function quickGames() {
     </div>
   </section>`;
 }
-function startBoardQuiz(w,t,placement=false){
+async function startBoardQuiz(w,t,placement=false){
   if (!t || (!placement && !canPlayTile(t))) return;
   if (!allowPractice((placement ? 'placement:' : 'board:') + t.key)) return;
   const n={quiz:3,sprint:5,rev:6,chefe:10}[t.k],need={quiz:2,sprint:4,rev:4,chefe:8}[t.k];
-  // Lesson questions plus the extra bank for this world, so replays keep changing.
-  const pool=shuffle(LESSONS.filter(l=>l.lv===w).flatMap(l=>l.q).concat(BANK[w]||[])).slice(0,n);
+  const round=await beginRound((placement?'test:':'board:')+t.key);
+  if(round===false)return;
+  const pool=round?remoteQuestions(round):shuffle(LESSONS.filter(l=>l.lv===w).flatMap(l=>l.q)).slice(0,n);
   const title={quiz:'Quiz relâmpago',sprint:'Sprint',rev:'Revisão: '+WORLD[w],chefe:'Chefão: '+WORLD[w]}[t.k];
-  les={li:-1,L:{id:t.key,t:title,q:pool,c:[],w:null,sp:[]},board:{w,key:t.key,kind:t.k,need},steps:pool.map(q=>({k:'quiz',q})),pos:0,right:0,wrote:false,spoke:0,busy:false,say:'',heard:''};
+  les={round,li:-1,L:{id:t.key,t:title,q:pool,c:[],w:null,sp:[]},board:{placement,w,key:t.key,kind:t.k,need},steps:pool.map(q=>({k:'quiz',q})),pos:0,right:0,wrote:false,spoke:0,busy:false,say:'',heard:''};
   openSess();renderStep();
 }
 function rankHud(){
@@ -1662,18 +1729,23 @@ let workoutRefreshTimer = 0;
 const workoutDay = () => Number(brasiliaDay(Date.now()).replaceAll('-', ''));
 const journey = createJourney({
   root, progress: () => S, level: () => openLv(),
+  demo: () => !!deps.rounds && practiceAccess()==='guest',
   patch: p => { Object.assign(S,p); save(); updateHeader(); renderBoard(); if(!$('#v-me').classList.contains('hidden'))renderMe() },
   authed: () => deps.isAuthed(), allow: id => allowPractice('mission:' + id),
   account: () => deps.conversationAccount?.() ?? null,
   open: () => { interruptChat(); stopAudio(); les=null; rev=null; sess=null; workout=null; $('.app').inert=true; $('#sess').setAttribute('aria-label','Missão de inglês para o trabalho'); $('#sess').setAttribute('aria-modal','true'); openSess() },
-  close: () => closeSession(), complete: id => {
+  close: () => closeSession(), complete: async (id,answer,choice) => {
     completeGuestPractice('mission:' + id);
     const key='mission:'+id,first=S.board[key]!==workoutDay();
+    if(official()){
+      if(first)await extra(key,[answer,choice]);
+      return;
+    }
     S.board[key]=workoutDay();
     const reward=award(first?5:0);updateHeader();sfxEvents(reward.ev,300);
   },
   assess: (id, answer, level) => deps.assessMission(id, answer, level),
-  reviews: () => deps.dueMistakes(), review: (id, ok) => { deps.reviewMistake(id,ok);S.reviews++;save() },
+  reviews: () => deps.dueMistakes(), review: (id, ok) => { deps.reviewMistake(id,ok);if(!official())S.reviews++;save() },
   addMistake: (...args) => deps.addMistake(...args),
   speak: text => speak(text), stopSpeech: () => { stopAudio(); dictSink=null; if(listening&&dict)dict.stop().catch(()=>{}) },
   record: dict ? accept => { if(listening){dict.stop().catch(()=>{});return} dictSink=text=>accept(text);toast('Fale sua resposta. Toque novamente para encerrar a gravação.');dict.start().catch(()=>toast('Não foi possível abrir o microfone. Você pode digitar sua resposta.')) } : undefined,
@@ -1712,7 +1784,7 @@ function todayCard(workoutId, next, remaining) {
   return `<div class="today-column">${journey.todayHtml()}
     ${next ? `<button class="today-extra" data-practice-tile="${next.key}">Continuar trilha: ${esc(info.title)}</button>` : ''}
     <button class="today-extra" data-workout-start="${workoutId}">Treino rápido de code review</button>
-    ${remaining !== null ? `<p class="note">${remaining} de ${GUEST_PRACTICE_LIMIT} atividades grátis de visitante disponíveis.</p>` : ''}
+    ${remaining !== null ? `<p class="note">${remaining} de ${GUEST_PRACTICE_LIMIT} demonstrações disponíveis. Experimente a missão, a primeira aula e o treino de daily. Entre para salvar a partir do próximo treino.</p>` : ''}
   </div>`;
 }
 
@@ -1788,7 +1860,7 @@ $('#sess').addEventListener('keydown', e => {
   }
 });
 
-function workoutClick(button) {
+async function workoutClick(button) {
   if (button.id === 'quit' || button.id === 'back') {
     closeSession();
     return;
@@ -1802,8 +1874,15 @@ function workoutClick(button) {
     workout.stage = 'done';
     completeGuestPractice('workout:' + workout.id);
     if (!S.board[workout.id]) {
-      S.board[workout.id] = workoutDay();
-      workout.xp = award(20).total;
+      if(official()){
+        const cur=workout,result=await extra(cur.id,[cur.answer]);
+        if(cur!==workout)return;
+        if(!result){closeSession();return}
+        workout.xp=result.xp;
+      }else{
+        S.board[workout.id] = workoutDay();
+        workout.xp = award(20).total;
+      }
       trackWorkout(WORKOUT_EVENTS.completed, workout.id);
       sfx('win');
     }
@@ -1833,6 +1912,7 @@ function worldTile(key) {
 
 function resumePractice(target: LoginTarget) {
   if (!deps.isAuthed()) return;
+  if(target==='level-test'){startPlacement();return}
   if (target === 'review-chat') {
     openReviewChat();
     return;
@@ -1891,8 +1971,8 @@ function renderBoard(){
   if(boardSel!==null&&boardSel>=tiles.length)boardSel=null;
   const selected = boardSel ?? Math.min(Math.max(cur,0),tiles.length-1);
   const sel=tiles[selected],selDone=tileDone(sel),selLocked=!open||(!selDone&&selected>cur);
-  const devDice=deviceDice(),diceToday=S.diceDay===today()||devDice.day===today();
-  const diceShown=S.diceDay===today()?S.diceVal:devDice.val;
+  const diceToday=S.diceDay===today();
+  const diceShown=diceToday?S.diceVal:0;
   const cells=tiles.map((t,i)=>{
     const [r,c]=ringPos(i),dn=tileDone(t),isCur=i===cur,lock=!open||(!dn&&i>cur);
     const cls='tile f-'+FAMILY[t.k]+' k-'+t.k+(dn?' done':'')+(isCur?' cur':'')+(lock?' locked':'')+(i===selected?' sel':'');
@@ -1996,19 +2076,25 @@ function showTurn(){
   sc.scrollBy({top:delta,behavior:'smooth'});
   c.classList.remove('pulse');void c.offsetWidth;c.classList.add('pulse');
 }
-function playTile(t){
+async function playTile(t){
   if(!t||!canPlayTile(t))return;
   if(t.k==='aula'){startLesson(t.li);return}
   if(t.k==='treino'){startSession(t.ui);return}
   if(t.k==='bau'){
     if(S.board[t.key])return;
+    if(deps.rounds&&!official()){deps.login();return}
+    if(official()){
+      const result=await extra('board:'+t.key);
+      if(result){sfx('chest');toast('<b>Baú aberto: +'+result.xp+' xp!</b>')}
+      return;
+    }
     S.board[t.key]=1;const v=t.big?20+Math.floor(Math.random()*21):10+Math.floor(Math.random()*21);
     sfx('chest');try{deps.track('chest')}catch(e){}const r=award(v,false);sfxEvents(r.ev,500);renderBoard();
     toast('<b>Baú aberto: +'+r.total+' xp!</b>'+(r.ev.length?' · '+esc(evText(r.ev[0])):''));return;
   }
   if(t.k==='quiz'||t.k==='sprint'||t.k==='rev'||t.k==='chefe')startBoardQuiz(t.w,t);
 }
-$('#v-board').addEventListener('click',e=>{
+$('#v-board').addEventListener('click',async e=>{
   const conversation=e.target.closest('[data-conversation-start]');
   if(conversation){
     showTab('chat');
@@ -2045,9 +2131,13 @@ $('#v-board').addEventListener('click',e=>{
   const tile=e.target.closest('[data-tile]');if(tile){boardSel=+tile.dataset.tile;renderBoard();showTurn();return}
   if(e.target.closest('[data-play]')){playTile(worldTiles(boardW)[boardSel]);return}
   if(e.target.closest('[data-dice]')){
-    if(S.diceDay===today()||deviceDice().day===today())return;
-    const v=1+Math.floor(Math.random()*6);S.diceDay=today();S.diceVal=v;try{localStorage.setItem(DICE_DEV_KEY,JSON.stringify({day:today(),val:v}))}catch(e){}
-    sfx('dice');try{deps.track('dice',String(v))}catch(e){}const r=award(v*5,false);sfxEvents(r.ev,450);
+    if(S.diceDay===today()||practiceAccess()==='restoring')return;
+    if(deps.rounds&&!official()){deps.login();return}
+    const roll=official()?await extra('dice'):null;
+    if(official()&&!roll)return;
+    const v=roll?.value??1+Math.floor(Math.random()*6);
+    if(!roll){S.diceDay=today();S.diceVal=v}
+    sfx('dice');try{deps.track('dice',String(v))}catch(e){}const r=award(v*5,false,roll?.xp);sfxEvents(r.ev,450);
     // Tumble through random faces, then land on the real value.
     const btn=e.target.closest('[data-dice]');btn.disabled=true;let k=0;
     const spin=setInterval(()=>{const f=btn.querySelector('svg');if(f)f.outerHTML=DIE(1+Math.floor(Math.random()*6));if(++k>=8){clearInterval(spin);renderBoard();const d=$('#v-board .dice');if(d)d.classList.add('rolled')}},70);
@@ -2056,9 +2146,9 @@ $('#v-board').addEventListener('click',e=>{
 });
 
 /* ---------- sound effects: synthesized with Web Audio (no files); muted while English audio plays ---------- */
-const SND_KEY='devenglish-sound';
+let sound=true;
 let actx=null;
-const sndOn=()=>{try{return localStorage.getItem(SND_KEY)!=='off'}catch(e){return true}};
+const sndOn=()=>sound;
 function audio(){
   if(!actx){const C=window.AudioContext||window.webkitAudioContext;if(!C)return null;
     try{if(navigator.audioSession)navigator.audioSession.type='ambient'}catch(e){} // iPhone: respect the silent switch
@@ -2102,20 +2192,16 @@ const SND_ON=IC('<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M17 9a4 4 0 0 1 0 6M1
 const SND_OFF=IC('<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M17 9l5 6M22 9l-5 6"/>');
 function paintSnd(){const b=$('#sndbtn');if(b){b.innerHTML=sndOn()?SND_ON:SND_OFF;b.title=sndOn()?'Desligar sons':'Ligar sons';b.setAttribute('aria-pressed',String(sndOn()))}}
 paintSnd();
-$('#sndbtn').addEventListener('click',()=>{try{localStorage.setItem(SND_KEY,sndOn()?'off':'on')}catch(e){}paintSnd();sfx('ding')});
+$('#sndbtn').addEventListener('click',()=>{sound=!sound;paintSnd();sfx('ding')});
 // A soft tick on any button press; answers, dice and chests add their own sound on top.
 root.addEventListener('pointerdown',e=>{const b=e.target.closest('button');if(b&&!b.disabled&&b.id!=='sndbtn')sfx('tap')},{signal:rootEvents.signal});
 
 /* ---------- theme: dark by default, with optional device preference ---------- */
-const THEME_KEY='devenglish-theme';
+
 const SUN_IC=IC('<circle cx="12" cy="12" r="4.5"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>');
 const MOON_IC=IC('<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/>');
 const deviceTheme=window.matchMedia('(prefers-color-scheme: dark)');
 let theme='dark';
-try {
-  const saved=localStorage.getItem(THEME_KEY);
-  if(saved==='light'||saved==='auto')theme=saved;
-} catch(e){}
 const isDark=()=>theme==='dark'||(theme==='auto'&&deviceTheme.matches);
 function paintTheme(){
   const dark=isDark();
@@ -2133,7 +2219,7 @@ function paintTheme(){
 }
 function applyTheme(next){
   theme=next;
-  try{localStorage.setItem(THEME_KEY,next)}catch(e){}
+
   paintTheme();
 }
 paintTheme();
@@ -2143,8 +2229,8 @@ deviceTheme.addEventListener('change',paintTheme);
 /* ---------- profile: rank, streak, goal, levels, badges ---------- */
 // Soft ask for reminders at the end of an activity (the browser prompt only comes after "yes").
 // "Agora não" waits 3 days; at most 3 asks in total. Never shown together with the save-progress nudge.
-const ASK_KEY='devenglish-pushask';
-function askState(){try{return JSON.parse(localStorage.getItem(ASK_KEY)||'{}')}catch(e){return{}}}
+let asked={};
+function askState(){return asked}
 function pushAsk(){
   if(!deps.push||deps.push().status!=='off')return '';
   if(!deps.isAuthed()&&S.xp>0)return ''; // the save-progress nudge comes first
@@ -2366,8 +2452,8 @@ return {
   getState(){return JSON.parse(JSON.stringify(S))},
   patch(p){Object.assign(S,p||{});save();renderBoard();renderLearn();renderHome();if(!$('#v-me').classList.contains('hidden'))renderMe()},
   // Sign-out: forget this device's progress and the open conversation.
-  reset(){if(journey.active)closeSession();interruptChat();chatPhase='ready';chatTyping=false;S=DEF();chat={scen:null,msgs:[],items:[],busy:false,err:''};boardW=null;boardSel=null;mapOpen=false;renderBoard();renderLearn();renderHome();renderChat();if(!$('#v-me').classList.contains('hidden'))renderMe()},
-  setState(p){S=Object.assign(DEF(),p||{});checkBadges([]);renderBoard();renderLearn();renderHome();if(!$('#v-me').classList.contains('hidden'))renderMe()},
+  reset(){selectedLevel=-1;if(sessHist||journey.active)closeSession();interruptChat();chatPhase='ready';chatTyping=false;S=DEF();chat={scen:null,msgs:[],items:[],busy:false,err:''};boardW=null;boardSel=null;mapOpen=false;renderBoard();renderLearn();renderHome();renderChat();if(!$('#v-me').classList.contains('hidden'))renderMe()},
+  setState(p){S=Object.assign(DEF(),Object.fromEntries(Object.entries(p||{}).filter(([,v])=>v!==undefined)));checkBadges([]);renderBoard();renderLearn();renderHome();if(!$('#v-me').classList.contains('hidden'))renderMe()},
   refresh(){if(chat.scen&&!deps.isAuthed())interruptChat();acctLabel();renderChat();renderHome();renderLearn();renderBoard();if(!$('#v-me').classList.contains('hidden'))renderMe()},
 }
 }

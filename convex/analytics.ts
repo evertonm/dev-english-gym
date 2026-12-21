@@ -13,7 +13,7 @@ const configuredGlobal = Number(process.env.AI_GLOBAL_DAILY_LIMIT ?? 450)
 const GLOBAL_AI_CAP = Number.isSafeInteger(configuredGlobal) && configuredGlobal > 0 ? configuredGlobal : 450
 
 // First-party usage metrics (no cookies, no third parties). Devices are a random id kept in the browser.
-const NAMES = new Set(["open", "lesson_done", "unit_done", "board_done", "dice", "chest", "signup", "ai_call", "ai_limit", "stt", "onboard", "placement", "ref_share", "cert_share", "tool_open", GUEST_LIMIT_SEEN, GUEST_LIMIT_SIGNED_IN, ...Object.values(WORKOUT_EVENTS)])
+const NAMES = new Set(["open", "lesson_done", "unit_done", "board_done", "dice", "chest", "onboard", "placement", "ref_share", "cert_share", "tool_open", GUEST_LIMIT_SEEN, GUEST_LIMIT_SIGNED_IN, ...Object.values(WORKOUT_EVENTS)])
 const ANON_RE = /^[a-z0-9]{8,40}$/
 for (const name of ['mission_started', 'mission_completed']) NAMES.add(name)
 
@@ -28,12 +28,16 @@ export const track = mutation({
     if (['mission_started', 'mission_completed'].includes(name) && !missionById(props ?? '')) return
     const userId = await getAuthUserId(ctx)
     if (name === GUEST_LIMIT_SIGNED_IN && !userId) return
-    // Light abuse guard: at most 300 events per device per day.
+    // The device ID is for metrics only. Also bound writes independently of that value.
+    const limit=userId?60:240
+    const recent=await ctx.db.query('events').withIndex('by_user_ts',q=>q.eq('userId',userId??undefined).gte('ts',Date.now()-60000)).take(limit)
+    if(recent.length>=limit)return
+    // Supplemental per-device daily limit.
     const today = await ctx.db
       .query("events")
       .withIndex("by_anon_day", (q) => q.eq("anon", anon).eq("day", utcDay()))
       .take(301)
-    if (today.length > 300) return
+    if (today.length >= 300) return
     await logEvent(ctx, name, userId, anon, props ?? "")
   },
 })

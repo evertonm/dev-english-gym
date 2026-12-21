@@ -27,6 +27,14 @@ const evaluate = async (activity, answer) => {
   return { ok: true, text: JSON.stringify({ clarity: 3, grammar: 3, task: 4, goalMet: true, praise: 'Você explicou o impedimento e o próximo passo.', improvements: ['Combine quando vai atualizar o time.'], better: 'Yesterday I fixed the login bug. Today I’ll write tests, and I’m waiting for a review.', reviewPrompt: 'Avise que terminou uma tela e precisa de revisão.', reviewAnswer: 'I finished the screen, and I’m waiting for a review.', score: 83, ...credit, totalXp: progress.xp + xp, evidence }) }
 }
 test.gym = mountGym(document.getElementById('test-gym'), {
+  rounds:params.has('rounds')?{
+    begin:async target=>{
+      test.rounds=[[target]]
+      return {id:'one',questions:Array.from({length:7},()=>({prompt:'Yesterday I ___ the API.',options:['test','tested','testing']})),order:[]}
+    },
+    answer:async(id,i,choice)=>{test.rounds.push([i,choice]);return {correct:'tested',why:'Past tense'}},
+    finish:async(id,answers)=>{test.rounds.push(['finish',id,answers]);return {passed:true,right:7,xp:13}},
+  }:undefined,
   initial: () => progress,
   save: p => { progress = structuredClone(p); test.progress = progress; localStorage.setItem('learning-test-progress', JSON.stringify(p)) },
   isAuthed: () => authenticated,
