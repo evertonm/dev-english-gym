@@ -67,6 +67,7 @@ export type GymDeps = {
   initial: () => Partial<GymProgress> | null
   initialGuestProgress?: () => Partial<GymProgress> | null
   save: (p: GymProgress) => void
+  practiceCompleted?: () => void
   isAuthed: () => boolean
   practiceAccess?: () => 'member' | 'guest' | 'restoring'
   login: (next?: LoginTarget, limited?: boolean) => void
@@ -278,7 +279,7 @@ function bumpDay(ev){
   if(MILESTONES.includes(S.streak)){const b=S.streak*5;S.xp+=b;addDayXp(b);ev.push({k:'milestone',n:S.streak,xp:b})}
 }
 // Every activity pays XP through here, so the streak bonus, daily goal, ranks, levels and badges stay consistent.
-function award(base){
+function award(base, isPractice=true){
   const ev=[],rank0=rankOf(S.xp).i,lv0=openLv(),day0=dayXpNow();
   bumpDay(ev);
   const mu=mult(S.streak),bonus=Math.round(base*(mu-1)),gain=base+bonus;
@@ -288,6 +289,7 @@ function award(base){
   const r=rankOf(S.xp);if(r.i>rank0){const xp0=RANKS[rank0][0],more=aiLimitFor(S.xp)>aiLimitFor(xp0),sc=SCEN.filter(x=>x.xp&&x.xp>xp0&&x.xp<=S.xp).map(x=>x.t);ev.push({k:'rank',name:r.name,ai:more?aiLimitFor(S.xp):0,sc})}
   const lv1=openLv();if(lv1>lv0)ev.push({k:'level',lv:lv1});
   checkBadges(ev);save();
+  if(isPractice)deps.practiceCompleted?.();
   const extra=ev.filter(e=>e.k==='milestone').reduce((a,e)=>a+e.xp,0);
   return{base,bonus,mu,goalBonus,total:gain+goalBonus+extra,ev};
 }
@@ -1914,7 +1916,7 @@ function renderBoard(){
   const next = startedTrail || S.board[workoutId] ? nextTiles[curIndex(nextTiles)] : null;
   const remaining = practiceAccess() === 'guest' ? guestRemaining(readGuestPractice()) : null;
   $('#v-board').innerHTML = `<div class="practice-heading"><h1 tabindex="-1">Seu treino</h1>${rankHud()}</div>
-    ${deps.open ? `<section class="conversation-card rehearsal-entry"><div><h2>Precisa de um caminho?</h2><p>Monte seu plano de aulas e continue de onde parou.</p></div><button class="btn" data-panel="help">Ajuda · Meu plano</button></section>` : ''}
+    ${deps.open ? `<section class="conversation-card rehearsal-entry"><div><h2>Desafio de 90 dias</h2><p>Pratique inglês para o trabalho, cumpra suas metas semanais e acompanhe sua evolução.</p></div><button class="btn" data-panel="challenge">Minha jornada de 90 dias</button><button class="linkbtn" data-panel="help">Ajuda · Meu plano de aulas</button></section>` : ''}
     <div class="practice-grid">
       ${todayCard(workoutId, next, remaining)}
       <section class="world-panel${mapOpen ? ' expanded' : ''}" aria-labelledby="world-name">
@@ -2001,7 +2003,7 @@ function playTile(t){
   if(t.k==='bau'){
     if(S.board[t.key])return;
     S.board[t.key]=1;const v=t.big?20+Math.floor(Math.random()*21):10+Math.floor(Math.random()*21);
-    sfx('chest');try{deps.track('chest')}catch(e){}const r=award(v);sfxEvents(r.ev,500);renderBoard();
+    sfx('chest');try{deps.track('chest')}catch(e){}const r=award(v,false);sfxEvents(r.ev,500);renderBoard();
     toast('<b>Baú aberto: +'+r.total+' xp!</b>'+(r.ev.length?' · '+esc(evText(r.ev[0])):''));return;
   }
   if(t.k==='quiz'||t.k==='sprint'||t.k==='rev'||t.k==='chefe')startBoardQuiz(t.w,t);
@@ -2045,7 +2047,7 @@ $('#v-board').addEventListener('click',e=>{
   if(e.target.closest('[data-dice]')){
     if(S.diceDay===today()||deviceDice().day===today())return;
     const v=1+Math.floor(Math.random()*6);S.diceDay=today();S.diceVal=v;try{localStorage.setItem(DICE_DEV_KEY,JSON.stringify({day:today(),val:v}))}catch(e){}
-    sfx('dice');try{deps.track('dice',String(v))}catch(e){}const r=award(v*5);sfxEvents(r.ev,450);
+    sfx('dice');try{deps.track('dice',String(v))}catch(e){}const r=award(v*5,false);sfxEvents(r.ev,450);
     // Tumble through random faces, then land on the real value.
     const btn=e.target.closest('[data-dice]');btn.disabled=true;let k=0;
     const spin=setInterval(()=>{const f=btn.querySelector('svg');if(f)f.outerHTML=DIE(1+Math.floor(Math.random()*6));if(++k>=8){clearInterval(spin);renderBoard();const d=$('#v-board .dice');if(d)d.classList.add('rolled')}},70);
@@ -2321,7 +2323,7 @@ function renderMe(){
   const week=[],td=new Date(),wd=td.getDay();for(let k=0;k<7;k++){const x=new Date(td.getFullYear(),td.getMonth(),td.getDate()-wd+k),ds=dayStr(x);week.push('<span class="wd'+(S.days.includes(ds)?' on':'')+(k===wd?' now':'')+(k>wd?' future':'')+'" title="'+x.toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'numeric'})+'"><i>'+'DSTQQSS'[k]+'</i></span>')}
   $('#v-me').innerHTML=
    '<section class="rankcard"><small>Sua patente</small><h1>'+esc(r.name)+'</h1><div class="prog"><i style="width:'+(r.pct*100)+'%"></i></div><p>'+(r.next?'<b>'+S.xp+'</b> xp · faltam <b>'+(r.next-S.xp)+'</b> para '+esc(r.nextName):'<b>'+S.xp+'</b> xp · topo da carreira!')+'</p></section>'+
-   profileShareHtml()+(deps.open?'<div class="hub">'+[['privacy','shield-check','Privacidade'],['help','school','Ajuda e plano de estudos'],['league','trophy','Liga semanal'],['report','chart-bar','Relatório da semana'],['invite','gift','Convide e ganhe'],['certs','certificate','Certificados'],['interview','microphone','Entrevista'],['tools','writing','Corretor'],['rehearsal','message-circle','Ensaiar reunião'],['plans','sparkles','Planos e IA']].map(([k,e,t])=>'<button class="hubbtn" data-panel="'+k+'"><span>'+ic(e)+'</span>'+t+'</button>').join('')+'</div>':'')+'<div class="mecols">'+
+   profileShareHtml()+(deps.open?'<div class="hub">'+[['challenge','target','Desafio de 90 dias'],['privacy','shield-check','Privacidade'],['help','school','Ajuda e plano de estudos'],['league','trophy','Liga semanal'],['report','chart-bar','Relatório da semana'],['invite','gift','Convide e ganhe'],['certs','certificate','Certificados'],['interview','microphone','Entrevista'],['tools','writing','Corretor'],['rehearsal','message-circle','Ensaiar reunião'],['plans','sparkles','Planos e IA']].map(([k,e,t])=>'<button class="hubbtn" data-panel="'+k+'"><span>'+ic(e)+'</span>'+t+'</button>').join('')+'</div>':'')+'<div class="mecols">'+
    '<section class="mecard"><h3>'+ic('flame:f')+' Ofensiva</h3><p class="bign">'+st+'<span> '+(st===1?'dia':'dias')+'</span></p><div class="week">'+week.join('')+'</div>'+
      '<ul class="perks"><li><span>Bônus de XP agora</span><b>'+(mu>1?pct(mu):'nenhum')+'</b></li>'+(nm?'<li><span>Com '+nm[0]+' dias</span><b>'+pct(nm[1])+'</b></li>':'')+
      '<li><span>Proteções '+ic('shield-check')+'</span><b>'+S.freezes+'/'+MAX_FREEZES+'</b></li>'+(ms?'<li><span>Próximo marco: '+ms+' dias</span><b>+'+ms*5+' xp</b></li>':'')+'</ul>'+

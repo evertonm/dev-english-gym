@@ -61,6 +61,11 @@ export default defineSchema({
     purpose: v.optional(v.string()),
     purposeUpdatedAt: v.optional(v.number()),
     dailyMission: v.optional(v.object({ day: v.string(), missionId: v.string(), steps: v.number() })),
+    // Personal 90-day journey, written by server mutations only; old progress rows remain valid.
+    challenge90: v.optional(v.object({
+      version: v.number(), startedOn: v.string(), practiceDays: v.array(v.string()),
+      results: v.record(v.string(), v.object({ answers: v.array(v.number()), correct: v.number(), total: v.number(), day: v.string() })),
+    })),
     // Only AI actions write this evidence, never the client's progress-save mutation.
     missionEvidence: v.optional(v.record(v.string(), v.object({
       best: v.number(), last: v.number(), attempts: v.number(), updatedAt: v.number(),

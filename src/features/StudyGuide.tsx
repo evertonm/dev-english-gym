@@ -87,6 +87,7 @@ export function StudyGuide({plan, onSave, onStart, onPlacement, onClose, onOpen}
     {completed>0&&<details className="card"><summary>Etapas concluídas ({completed})</summary><ul style={{paddingLeft:22}}>{p.steps.filter(s=>s.done).map(s=><li key={s.key}>{s.title}</li>)}</ul></details>}
     <div className="card">
       <h3>Complementar os estudos</h3>
+      <button type="button" className="btn alt" onClick={()=>onOpen('challenge')}>Desafio de inglês em 90 dias</button>
       <button type="button" className="btn alt" onClick={onPlacement}>Descobrir meu nível de inglês</button>
       {p.purpose==='job'&&<button type="button" className="btn alt" onClick={()=>onOpen('interview')}>Treinar entrevista internacional</button>}
       <button type="button" className="btn alt" onClick={()=>onOpen('rehearsal')}>Ensaiar uma situação de trabalho</button>

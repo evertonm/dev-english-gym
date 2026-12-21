@@ -15,6 +15,7 @@ import type { LoginResume } from '@/gym/guest-practice'
 import { GUEST_LIMIT_SEEN, GUEST_LIMIT_SIGNED_IN } from '../shared/guest-metrics'
 import { InterviewPanel } from './features/Interview'
 import { StudyGuide } from './features/StudyGuide'
+import { ChallengePanel } from './features/Challenge90'
 import { PrivacyPanel } from './features/Privacy'
 import { TERMS_VERSION } from '../shared/privacy'
 import { ToolsPanel } from './features/Tools'
@@ -231,6 +232,8 @@ export default function App() {
   const progress = useQuery(api.progress.get, isAuthenticated ? {} : 'skip')
   const me = useQuery(api.progress.me, isAuthenticated ? {} : 'skip')
   const saveProgress = useMutation(api.progress.save)
+  const noteChallengePractice = useMutation(api.progress.challengePractice)
+  const practiceLogged = useRef('')
   const chat = useAction(api.ai.chat)
   const askHelp = useAction(api.ai.helpAssistant)
   const correct = useAction(api.ai.correct)
@@ -350,8 +353,8 @@ export default function App() {
   const conversationAccount = me && me.ok && progress?.ok ? me.userId : null
 
   // The engine is mounted once; it reads the latest values through this ref.
-  const live = useRef({ vapid, pushSubscribe, pushUnsubscribe, pushState, isAuthenticated, isLoading, saveProgress, chat, correct, assessMission, conversationFeedback, formulate, savePhrase, transcribe, tts, due, addMistake, reviewMistake, quota, initials, track, conversationAccount })
-  live.current = { vapid, pushSubscribe, pushUnsubscribe, pushState, isAuthenticated, isLoading, saveProgress, chat, correct, assessMission, conversationFeedback, formulate, savePhrase, transcribe, tts, due, addMistake, reviewMistake, quota, initials, track, conversationAccount }
+  const live = useRef({ vapid, pushSubscribe, pushUnsubscribe, pushState, isAuthenticated, isLoading, saveProgress, noteChallengePractice, chat, correct, assessMission, conversationFeedback, formulate, savePhrase, transcribe, tts, due, addMistake, reviewMistake, quota, initials, track, conversationAccount })
+  live.current = { vapid, pushSubscribe, pushUnsubscribe, pushState, isAuthenticated, isLoading, saveProgress, noteChallengePractice, chat, correct, assessMission, conversationFeedback, formulate, savePhrase, transcribe, tts, due, addMistake, reviewMistake, quota, initials, track, conversationAccount }
 
   useEffect(() => {
     const host = hostRef.current
@@ -366,6 +369,14 @@ export default function App() {
           const { missionEvidence: _serverOnly, ...clientProgress } = p
           void live.current.saveProgress(clientProgress).catch(() => undefined)
         }
+      },
+      practiceCompleted: () => {
+        const id=live.current.conversationAccount
+        if(!live.current.isAuthenticated||!id)return
+        const key=id+':'+new Date(Date.now()-3*3_600_000).toISOString().slice(0,10)
+        if(practiceLogged.current===key)return
+        practiceLogged.current=key
+        void live.current.noteChallengePractice({}).then(ok=>{if(!ok&&practiceLogged.current===key)practiceLogged.current=''}).catch(()=>{if(practiceLogged.current===key)practiceLogged.current=''})
       },
       // While the session is restoring, show the signed-in look if this device was signed in.
       isAuthed: () => live.current.isAuthenticated || (live.current.isLoading && !!readWho()),
@@ -601,6 +612,8 @@ export default function App() {
       {panel === 'privacy' && <PrivacyPanel key={conversationAccount ?? 'guest'} authed={authed} onClose={closePanel} onLogin={toLogin}
         onDelete={()=>{closePanel();setConfirmDelete(false);setModal('account')}}
         onDisablePush={async()=>{const status=await disablePush(pushUnsubscribe);pushInfo.current={...pushInfo.current,status};gymRef.current?.refresh()}} />}
+      {panel === 'challenge' && <ChallengePanel key={conversationAccount ?? 'guest'} authed={authed} onClose={closePanel} onLogin={toLogin}
+        onPractice={target => { closePanel(); requestAnimationFrame(()=>{ if(target==='chat')navigateHelp(APP_TABS.chat);else openPanel(target) }) }} />}
       {panel === 'help' && <StudyGuide
         key={conversationAccount ?? 'guest'}
         plan={gymRef.current?.getStudyPlan()}

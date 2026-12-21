@@ -167,7 +167,7 @@ export function LandingIntro({ action }: { action: ReactNode }) {
             {action}
             <a href="/teste-ingles-dev" className="button-sm">Testar meu inglês <span aria-hidden="true">↗</span></a>
           </div>
-          <p className="caption-1">{GUEST_PRACTICE_LIMIT} atividades sem login. <a className="lp-challenge-link" href="#desafio">Veja o roteiro de 90 dias.</a></p>
+          <p className="caption-1"><a className="lp-challenge-link" href="/app">Experimente {GUEST_PRACTICE_LIMIT} atividades sem login.</a> · <a className="lp-challenge-link" href="#desafio">Veja o roteiro de 90 dias.</a></p>
         </div>
       </div>
       <section ref={tour} className="lp-wrap lp-product-tour" data-view={view.id} aria-label="Conheça o Dev English por dentro">
