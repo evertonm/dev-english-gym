@@ -9,6 +9,9 @@ import { BOSS_TOPIC_KEY } from "../shared/boss-topics"
 import { activitySkill, cleanDailyMission, creditMissionReward, mergeDailyMission, mergeDailyXp, mergePurpose, missionById, missionReward, nextEvidence, purposeOf } from "../shared/learning"
 import { brasiliaDay } from "../shared/workout"
 import { decrypt, encrypt } from './crypto'
+import type { MutationCtx } from './_generated/server'
+import type { Id } from './_generated/dataModel'
+import { assessmentOpen, assessmentQuestions, gradeAssessment, journeyDay, markPractice, newChallenge } from '../shared/challenge90'
 
 const ID_RE = /^[a-z0-9_-]{1,40}$/
 const DAY_RE = /^\d{4}-\d{1,2}-\d{1,2}$/
@@ -218,5 +221,68 @@ export const recordMission = internalMutation({
       ...(result.firstAnswer ? { firstAnswer: await decrypt(result.firstAnswer) } : {}),
       ...(result.lastAnswer ? { lastAnswer: await decrypt(result.lastAnswer) } : {}),
     } }
+  },
+})
+
+// Personal 90-day challenge: no XP awards, no extra AI calls, no client-provided timestamps.
+export const challengeStatus = query({
+  args: { refreshDay: v.string() },
+  handler: async (ctx) => {
+    const userId = await getAuthUserId(ctx)
+    const today = journeyDay()
+    if (!userId) return { today, challenge: null }
+    const p = await ctx.db.query('progress').withIndex('by_user', q => q.eq('userId',userId)).unique()
+    return { today, challenge: p?.challenge90 ?? null }
+  },
+})
+export const startChallenge = mutation({
+  args: {},
+  handler: async (ctx) => {
+    const userId = await getAuthUserId(ctx)
+    if (!userId || !await ctx.db.get(userId)) throw new Error('UNAUTHENTICATED')
+    const p = await ctx.db.query('progress').withIndex('by_user', q=>q.eq('userId',userId)).unique()
+    if (p?.challenge90) return p.challenge90
+    const challenge = newChallenge(journeyDay())
+    if (p) await ctx.db.patch(p._id,{challenge90:challenge})
+    else await ctx.db.insert('progress',{userId,xp:0,streak:0,last:'',units:{},lessons:{},challenge90:challenge})
+    return challenge
+  },
+})
+async function notePractice(ctx: MutationCtx,userId: Id<'users'>) {
+  const p = await ctx.db.query('progress').withIndex('by_user',q=>q.eq('userId',userId)).unique()
+  if (!p?.challenge90) return false
+  const next = markPractice(p.challenge90,journeyDay())
+  if (next!==p.challenge90) await ctx.db.patch(p._id,{challenge90:next})
+  return true
+}
+export const challengePractice = mutation({
+  args: {},
+  handler: async ctx => {
+    const userId = await getAuthUserId(ctx)
+    return userId ? notePractice(ctx,userId) : false
+  },
+})
+export const challengePracticeInternal = internalMutation({
+  args: {userId: v.id('users')},
+  handler: async (ctx,{userId})=>notePractice(ctx,userId),
+})
+export const submitChallengeAssessment = mutation({
+  args: {id:v.string(),answers:v.array(v.number())},
+  handler: async (ctx,{id,answers})=>{
+    const userId=await getAuthUserId(ctx)
+    if(!userId)throw new Error('UNAUTHENTICATED')
+    if(!assessmentQuestions(id))throw new Error('INVALID_ASSESSMENT')
+    const p=await ctx.db.query('progress').withIndex('by_user',q=>q.eq('userId',userId)).unique()
+    const current=p?.challenge90
+    if(!p||!current)throw new Error('NOT_ENROLLED')
+    // Idempotent: network retries and concurrent devices return the original result.
+    if(current.results[id])return current.results[id]
+    const today=journeyDay()
+    if(!assessmentOpen(current,id,today))throw new Error('LOCKED')
+    const result=gradeAssessment(id,answers,today)
+    if(!result)throw new Error('INVALID_ANSWERS')
+    const practice=id.startsWith('week-')?markPractice(current,today):current
+    await ctx.db.patch(p._id,{challenge90:{...practice,results:{...current.results,[id]:result}}})
+    return result
   },
 })

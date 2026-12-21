@@ -142,13 +142,13 @@ const challenge = [
   { period: 'Dias 61–90', goal: 'Prepare sua próxima entrevista', description: 'Conte sua experiência, explique decisões técnicas e simule entrevistas internacionais com IA.', example: 'Let me explain the trade-offs.', href: '/app/entrevista', action: 'Simular uma entrevista' },
 ] as const
 
-function ChallengeRoadmap({ onStart }: { onStart: () => void }) {
+function ChallengeRoadmap() {
   return (
     <section className="lp-wrap lp-challenge" id="desafio" aria-labelledby="challenge-title">
       <div className="lp-challenge-head">
         <div>
           <h2 id="challenge-title" className="heading-2">90 dias. Um objetivo real.</h2>
-          <p className="body-2">Um roteiro sugerido para sair da teoria e praticar o inglês que você precisa em um time de tecnologia.</p>
+          <p className="body-2">Sua jornada acompanha os dias de prática, 13 metas semanais e dois testes para comparar sua evolução.</p>
         </div>
         <div className="lp-challenge-duration">
           <strong>10 min</strong><span>por dia · 15 horas em 90 dias</span>
@@ -171,7 +171,7 @@ function ChallengeRoadmap({ onStart }: { onStart: () => void }) {
           <p className="caption-1">A trilha e a revisão são gratuitas. A IA exige conta e tem cotas; <a href="/app/planos">consulte os planos</a>.</p>
           <p className="caption-1">O desafio é uma meta de prática, não uma garantia de fluência. Resultados variam conforme seu nível e dedicação.</p>
         </div>
-        <StartButton onStart={onStart} />
+        <a className="lp-button button-md" href="/app/desafio">Começar desafio grátis <span aria-hidden="true">↗</span></a>
       </div>
     </section>
   )
@@ -389,8 +389,8 @@ export function Landing({ onStart, onLogin }: { onStart: () => void; onLogin: ()
       <Header onLogin={onLogin} />
 
       <main id="lp-main" tabIndex={-1}>
-        <LandingIntro action={<StartButton onStart={onStart} />} />
-        <ChallengeRoadmap onStart={onStart} />
+        <LandingIntro action={<a className="lp-button button-md" href="/app/desafio">Começar desafio grátis <span aria-hidden="true">↗</span></a>} />
+        <ChallengeRoadmap />
 
         <section className="lp-wrap lp-resources" id="recursos" aria-labelledby="resources-title" data-lp-reveal>
           <div className="lp-section-intro">

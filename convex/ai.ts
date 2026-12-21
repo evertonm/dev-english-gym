@@ -513,7 +513,10 @@ export const conversationFeedback = action({
       const feedback = parseLearningFeedback(out)
       const review = reviewFromFeedback(out, feedback, history)
       // Personal objectives vary in difficulty, so they are practice, not evidence for unlocking skills.
-      if (rehearsal) return { ok: true, text: JSON.stringify({ ...feedback, review }) }
+      if (rehearsal) {
+        await ctx.runMutation(internal.progress.challengePracticeInternal,{userId:g.userId}).catch(()=>undefined)
+        return { ok: true, text: JSON.stringify({ ...feedback, review }) }
+      }
       const result = await ctx.runMutation(internal.progress.recordMission, { userId: g.userId, activity: 'chat-' + scenario, score: feedback.score })
       return { ok: true, text: JSON.stringify({ ...feedback, ...result, review }) }
     } catch { /* Preserve the conversation for another attempt. */ }
@@ -699,6 +702,7 @@ export const interviewReport = action({
           const j = JSON.parse(text.replace(/^```(?:json)?|```$/g, "").trim())
           const overall = Math.max(0, Math.min(100, Math.round(Number(j.overall) || 0)))
           await ctx.runMutation(internal.ai.saveInterview, { userId: g.userId, role: args.role, stage: args.stage, overall })
+          await ctx.runMutation(internal.progress.challengePracticeInternal,{userId:g.userId}).catch(()=>undefined)
         } catch {
           /* the report is still returned even if we can't parse the score */
         }
@@ -763,6 +767,7 @@ export const polish = action({
       const out = await runLlm(ctx,g.userId,system, [{ role: "user", content: text }], long ? 1600 : 900)
       if (out) {
         await ctx.runMutation(internal.ai.logTool, { userId: g.userId, kind: args.kind })
+        await ctx.runMutation(internal.progress.challengePracticeInternal,{userId:g.userId}).catch(()=>undefined)
         return { ok: true, text: out }
       }
     } catch (e) {
