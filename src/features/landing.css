@@ -284,3 +284,30 @@
 .lp-resource:hover { background:#13223c }
 @media(max-width:900px){.lp-resource-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:620px){.lp-resources{padding-block:40px 30px}.lp-resource-grid{grid-template-columns:minmax(0,1fr);margin-top:20px}.lp-resource{padding:20px;gap:9px}.lp-footer>div{flex-wrap:wrap}}
+
+/* 90-day practice roadmap */
+.lp .lp-challenge-link { text-decoration: underline; text-underline-offset: 3px; }
+.lp-challenge { padding-block: 56px 48px; border-bottom: 1px solid var(--lp-line); }
+.lp-challenge-head { display: flex; align-items: end; justify-content: space-between; gap: 24px; margin-bottom: 32px; }
+.lp-challenge-head > div:first-child { max-width: 650px; }
+.lp .lp-challenge-head .body-2 { color: var(--lp-muted); margin-top: 12px; }
+.lp-challenge-duration { display: grid; gap: 3px; flex-shrink: 0; padding-left: 20px; border-left: 2px solid #b8f4d8; }
+.lp-challenge-duration strong { color: #b8f4d8; font-size: clamp(2rem, 4vw, 3.25rem); font-weight: 650; letter-spacing: -.06em; line-height: 1; }
+.lp-challenge-duration span { color: var(--lp-muted); font-size: .85rem; }
+.lp-challenge-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; padding: 0; margin: 0; list-style: none; }
+.lp-challenge-grid > li { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; min-width: 0; padding: 24px; border: 1px solid var(--lp-line); border-top: 3px solid #8cafe9; border-radius: 14px; background: linear-gradient(150deg, #172a4c, #0e1a32 68%); }
+.lp-challenge-grid > li:nth-child(2) { border-top-color: #9cbaf6; }
+.lp-challenge-grid > li:nth-child(3) { border-top-color: #b8f4d8; }
+.lp .lp-challenge-period { color: #b8d3ff; font-size: .875rem; font-variant-numeric: tabular-nums; }
+.lp .lp-challenge-grid .body-5 { color: var(--lp-muted); }
+.lp .lp-challenge-example { align-self: stretch; padding: 12px; border: 1px solid #85a8e540; border-radius: 8px; background: #0814298c; color: #e0edff; }
+.lp .lp-challenge-grid a { margin-top: auto; padding-block: 8px; color: #d7e7ff; text-decoration: underline; text-underline-offset: 4px; }
+.lp-challenge-bottom { display: flex; align-items: center; justify-content: space-between; gap: 24px; margin-top: 24px; }
+.lp .lp-challenge-bottom .caption-1 { color: var(--lp-muted); margin-top: 6px; max-width: 74ch; }
+.lp .lp-challenge-bottom a { text-decoration: underline; text-underline-offset: 3px; }
+@media (max-width: 800px) {
+  .lp-challenge-grid { grid-template-columns: minmax(0, 1fr); }
+  .lp-challenge-grid > li { padding: 20px; }
+  .lp-challenge-head, .lp-challenge-bottom { flex-direction: column; align-items: flex-start; }
+  .lp-challenge { padding-block: 40px 32px; }
+}
