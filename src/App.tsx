@@ -22,6 +22,9 @@ import { ToolsPanel } from './features/Tools'
 import { RehearsalPanel } from './features/Rehearsal'
 import { PlansPanel } from './features/Plans'
 import { CertsPanel, InvitePanel, LeaguePanel, ReportPanel } from './features/Social'
+import { FirstDaily } from './features/FirstDaily'
+import { anonId, newAttempt } from './features/firstDailyVisit'
+import type { DailyEvent } from '../shared/firstDaily'
 import { Onboarding } from './features/Onboarding'
 import { Icon } from './features/Icon'
 import type { OnboardChoice } from './features/Onboarding'
@@ -70,20 +73,6 @@ function initialsOf(email: string): string {
   const parts = local.split(/[._-]+/).filter(Boolean)
   const s = parts.length >= 2 ? parts[0][0] + parts[1][0] : local.slice(0, 2)
   return s.toUpperCase()
-}
-
-// Random id for this browser, used only for anonymous usage metrics.
-function anonId(): string {
-  try {
-    let id = localStorage.getItem('devenglish-anon')
-    if (!id || !/^[a-z0-9]{12}$/.test(id)) {
-      id = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => (b % 36).toString(36)).join('')
-      localStorage.setItem('devenglish-anon', id)
-    }
-    return id
-  } catch {
-    return 'nostorage00'
-  }
 }
 
 type Modal = 'none' | 'login' | 'guest-login' | 'account' | 'admin'
@@ -138,8 +127,23 @@ export default function App() {
   const panelBack = useRef(APP_HOME)
   const [onboard, setOnboard] = useState(() => {
     if (normalizedPath(location.pathname) !== APP_HOME || requestedLogin || new URLSearchParams(location.search).has('code') || visitValue(ONBOARD_KEY)) return false
-    return true
+    // A returning visitor can explicitly replay the demo from the landing page.
+    if (new URLSearchParams(location.search).get('daily') === '1') return true
+    try { return !localStorage.getItem('devenglish-open') } catch { return true }
   })
+  const [attempt] = useState(newAttempt)
+  const [customize, setCustomize] = useState(false)
+  const dailyEvent = (name: DailyEvent) => {
+    void track({ name, anon: anonId(), props: attempt }).catch(() => undefined)
+  }
+  useEffect(() => {
+    const url = new URL(location.href)
+    if (url.searchParams.get('daily') === '1') {
+      url.searchParams.delete('daily')
+      url.searchParams.delete('utm_source')
+      history.replaceState(history.state, '', url)
+    }
+  }, [])
   useEffect(() => {
     if (!requestedLogin) return
     const url = new URL(location.href)
@@ -201,6 +205,7 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [weekly])
   const finishOnboarding = (c: OnboardChoice) => {
+    if (!c.placement) revealBoard()
     saveForVisit(ONBOARD_KEY, c.purpose || '1')
     setOnboard(false)
     void track({ name: 'onboard', anon: anonId(), props: (c.purpose || 'none') + ':' + c.goal }).catch(() => undefined)
@@ -400,6 +405,21 @@ export default function App() {
   const needsTerms = isAuthenticated && !!privacySettings && privacySettings.termsVersion !== TERMS_VERSION
   const termsOpen = needsTerms && modal === 'none' && panel !== 'privacy'
   const authed = isAuthenticated
+  const showIntro = onboard && !authed && modal === 'none' && !panel
+  const revealBoard = (completed = true) => {
+    requestAnimationFrame(() => {
+      if (hostRef.current?.hidden || !gymRef.current) return
+      gymRef.current.revealBoard()
+      if (completed) dailyEvent('daily_board')
+    })
+  }
+  const endIntro = (action: 'skip' | 'login' | 'board') => {
+    if (action !== 'board') dailyEvent(action === 'skip' ? 'daily_skip' : 'daily_login')
+    saveForVisit(ONBOARD_KEY, action)
+    setOnboard(false)
+    if (action === 'login') setModal('login')
+    else revealBoard(action === 'board')
+  }
   const toLogin = () => {
     if (document.activeElement instanceof HTMLElement) loginTrigger.current = document.activeElement
     setModal('login')
@@ -440,7 +460,7 @@ export default function App() {
           Dev English
         </div>
       )}
-      <div ref={hostRef} style={{ height: '100%' }} inert={modal !== 'none' || panel !== null || termsOpen} />
+      <div ref={hostRef} style={{ height: '100%' }} inert={showIntro || modal !== 'none' || panel !== null || termsOpen} hidden={showIntro} />
       {(modal === 'login' || modal === 'guest-login') && <LoginSheet key={modal} limited={modal === 'guest-login'} onClose={() => {
         loginResume.current = null
         try { sessionStorage.removeItem(LOGIN_RESUME_KEY) } catch {}
@@ -489,14 +509,13 @@ export default function App() {
         <CertsPanel authed={authed} verifiedBosses={progress?.ok ? progress.progress?.verifiedBosses ?? [] : []} focus={certFocus} onClose={closePanel} onLogin={toLogin} onTrack={panelTrack('cert_share')} />
       )}
       </div>
-      {onboard && !authed && !isLoading && (
-        <Onboarding
-          onDone={finishOnboarding}
-          onSkip={() => {
-            saveForVisit(ONBOARD_KEY, 'skip')
-            setOnboard(false)
-          }}
-        />
+      {showIntro && isLoading && <div className="boot" role="status">Dev English</div>}
+      {showIntro && !isLoading && (customize
+        ? <Onboarding onDone={finishOnboarding} onSkip={() => endIntro('board')} />
+        : <FirstDaily onTrack={dailyEvent} onExit={endIntro} onPlan={() => {
+            dailyEvent('daily_plan')
+            setCustomize(true)
+          }} />
       )}
       {notice && (
         <div className="sheet-bg" role="dialog" aria-label="Aviso" onClick={() => setNotice('')}>

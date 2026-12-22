@@ -97,7 +97,7 @@ export type GymDeps = {
 export type AiQuota = { used: number; limit: number; monthlyUsed?:number|null; monthlyLimit?:number|null; rank: string; admin?: boolean; next: { xp: number; limit: number; rank: string } | null }
 export type StudyStep = { key: string; title: string; detail: string; kind: string; minutes: number; done: boolean; available: boolean }
 export type StudyPlan = { purpose: string; goal: number; world: string; level: string; steps: StudyStep[] }
-export type GymHandle = { getStudyPlan: () => StudyPlan; startStudyStep: (key: string) => void; destroy: () => void; setState: (p: Partial<GymProgress>) => void; refresh: () => void; reset: () => void; resumePractice: (target: LoginTarget) => void; startPlacement: () => void; getState: () => GymProgress; patch: (p: Partial<GymProgress>) => void }
+export type GymHandle = { revealBoard: () => void; getStudyPlan: () => StudyPlan; startStudyStep: (key: string) => void; destroy: () => void; setState: (p: Partial<GymProgress>) => void; refresh: () => void; reset: () => void; resumePractice: (target: LoginTarget) => void; startPlacement: () => void; getState: () => GymProgress; patch: (p: Partial<GymProgress>) => void }
 
 // Bolha: the mascot, a speech bubble wearing a headset.
 export const MASCOT = '<svg class="mascot" viewBox="0 0 120 120" aria-hidden="true"><path d="M14 46a46 40 0 0 1 92 0" fill="none" stroke="#1B2A5A" stroke-width="6" stroke-linecap="round"/><path d="M24 30h72a16 16 0 0 1 16 16v34a16 16 0 0 1-16 16H58l-20 16V96H24A16 16 0 0 1 8 80V46a16 16 0 0 1 16-16z" fill="#FFC93C" stroke="#1B2A5A" stroke-width="5" stroke-linejoin="round"/><rect x="4" y="46" width="14" height="26" rx="7" fill="#6684E6" stroke="#1B2A5A" stroke-width="4"/><rect x="102" y="46" width="14" height="26" rx="7" fill="#6684E6" stroke="#1B2A5A" stroke-width="4"/><circle cx="45" cy="58" r="7" fill="#1B2A5A"/><circle cx="75" cy="58" r="7" fill="#1B2A5A"/><circle cx="47.5" cy="55.5" r="2.4" fill="#fff"/><circle cx="77.5" cy="55.5" r="2.4" fill="#fff"/><circle cx="34" cy="71" r="5" fill="#FF8FA3" opacity=".8"/><circle cx="86" cy="71" r="5" fill="#FF8FA3" opacity=".8"/><path d="M50 72q10 10 20 0" fill="none" stroke="#1B2A5A" stroke-width="5" stroke-linecap="round"/></svg>';
@@ -2031,7 +2031,7 @@ function renderBoard(){
 }
 // Pawn hop: when the learner's square moves forward, the pawn jumps tile by tile to the new one.
 const lastCur={};let hopTimer=0;
-function boardVisible(){return !$('#v-board').classList.contains('hidden')&&$('#sess').classList.contains('hidden')}
+function boardVisible(){return !root.hidden&&!$('#v-board').classList.contains('hidden')&&$('#sess').classList.contains('hidden')}
 function queueHop(w,cur,open,n){
   if(!open)return;
   if(!boardVisible() || !$('.boardbox')?.getClientRects().length)return;
@@ -2446,6 +2446,13 @@ acctLabel();
 return {
   destroy(){journey.destroy();rootEvents.abort();achievementShare.destroy();clearTimeout(workoutRefreshTimer);window.removeEventListener('popstate',onPop);document.removeEventListener('visibilitychange',onVis);deviceTheme.removeEventListener('change',paintTheme);try{if(tbObs)tbObs.disconnect()}catch(e){}interruptChat();chat=null;try{if(dict)dict.stop()}catch(e){}root.innerHTML=''},
   resumePractice,
+  revealBoard(){
+    mapOpen=true;
+    renderBoard();
+    const panel=$('.world-panel');
+    panel?.scrollIntoView({block:'start'});
+    panel?.querySelector('button:not(:disabled)')?.focus({preventScroll:true});
+  },
   getStudyPlan,
   startStudyStep,
   startPlacement,

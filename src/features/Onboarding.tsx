@@ -70,7 +70,7 @@ export function Onboarding({ onDone, onSkip }: { onDone: (c: OnboardChoice) => v
               {purpose === 'travel' ? ' O mundo Boarding Pass, com o intensivo para os EUA, fica sempre aberto.' : ''}
             </p>
             <button className="btn" type="button" onClick={() => onDone({ purpose, goal, placement: true })}>
-              Fazer o teste de nível
+              Entrar e fazer o teste de nível
             </button>
             <button className="btn alt" type="button" onClick={() => onDone({ purpose, goal, placement: false })}>
               Começar do zero

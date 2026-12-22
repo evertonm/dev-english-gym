@@ -58,3 +58,10 @@
   .gym .adm-cardhead{flex-direction:row;justify-content:space-between;align-items:center}
   .gym .adm-pills{flex-wrap:wrap;justify-content:flex-end;max-width:62%}
 }
+.gym .adm-first table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:14px}
+.gym .adm-first td,.gym .adm-first th{padding:9px 2px;border-bottom:1px solid hsl(var(--line));text-align:right;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.gym .adm-first th:first-child{width:42%;text-align:left}
+.gym .adm-first td small{color:hsl(var(--muted));display:inline-block}
+.gym .adm-first p{font-size:14px}
+.gym .adm-first .adm-pills button{min-height:40px}
+@media(max-width:420px){.gym .adm-first table{font-size:12.5px}}

@@ -1,3 +1,4 @@
+import { dailyHref } from './firstDailyVisit'
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { animate } from 'animejs/animation'
 import { cubicBezier } from 'animejs/easings'
@@ -74,7 +75,7 @@ const questions = [
   ['A trilha tem certificado?', 'Os mundos principais têm um certificado verificável após a conclusão. Não é certificação oficial de proficiência.'],
   ['Posso montar meu próprio plano?', 'Sim. Escolha objetivo e sessões de 5, 10 ou 20 minutos. O plano organiza as atividades da trilha de acordo com seu progresso.'],
   ['A entrevista é só técnica?', 'Não. São nove modalidades, incluindo conflitos, autonomia, comunicação escrita e carreira global.'],
-  ['É gratuito?', 'A trilha e a revisão têm acesso gratuito. Recursos de IA exigem conta e possuem cotas; consulte Planos e uso da IA no app para ver as condições atuais.'],
+  ['É gratuito?', 'A trilha e a revisão têm acesso gratuito. A primeira daily tem uma demonstração limitada de IA sem cadastro. Os demais recursos de IA exigem conta e possuem cotas, consulte Planos e uso da IA no app para ver as condições atuais.'],
 ] as const
 
 const tagline = ['Aprenda inglês.', 'Construa sua carreira.'] as const
@@ -168,7 +169,7 @@ function ChallengeRoadmap() {
       <div className="lp-challenge-bottom">
         <div>
           <p className="body-1">Comece grátis. Evolua no seu ritmo.</p>
-          <p className="caption-1">A trilha e a revisão são gratuitas. A IA exige conta e tem cotas; <a href="/app/planos">consulte os planos</a>.</p>
+          <p className="caption-1">A trilha e a revisão são gratuitas. Depois da demonstração, a IA exige conta e tem cotas; <a href="/app/planos">consulte os planos</a>.</p>
           <p className="caption-1">O desafio é uma meta de prática, não uma garantia de fluência. Resultados variam conforme seu nível e dedicação.</p>
         </div>
         <a className="lp-button button-md" href="/app/desafio">Começar desafio grátis <span aria-hidden="true">↗</span></a>
@@ -389,7 +390,7 @@ export function Landing({ onStart, onLogin }: { onStart: () => void; onLogin: ()
       <Header onLogin={onLogin} />
 
       <main id="lp-main" tabIndex={-1}>
-        <LandingIntro action={<a className="lp-button button-md" href="/app/desafio">Começar desafio grátis <span aria-hidden="true">↗</span></a>} />
+        <LandingIntro action={<a className="lp-button button-md" href={dailyHref}>Treinar minha primeira daily <span aria-hidden="true">↗</span></a>} />
         <ChallengeRoadmap />
 
         <section className="lp-wrap lp-resources" id="recursos" aria-labelledby="resources-title" data-lp-reveal>

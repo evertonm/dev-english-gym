@@ -172,6 +172,7 @@ export default defineSchema({
     status: v.union(v.literal("open"),v.literal("review"),v.literal("closed")),
     createdAt:v.number(), updatedAt:v.number(), reply:v.optional(v.string()),
   }).index("by_user",["userId"]).index("by_created",["createdAt"]).index("by_status",["status","createdAt"]),
+  dailyTrials: defineTable({ day: v.string(), network: v.string() }).index('by_day', ['day']),
   aiGlobal: defineTable({
     day: v.string(),
     count: v.number(),

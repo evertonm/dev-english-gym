@@ -96,6 +96,7 @@ export const retention = internalMutation({
     const before=(days:number)=>new Date(Date.now()-days*86400000).toISOString().slice(0,10)
     for(const row of await ctx.db.query("events").withIndex("by_day",q=>q.lt("day",before(90))).take(200)) await ctx.db.delete(row._id)
     for(const row of await ctx.db.query("aiUsage").withIndex("by_day",q=>q.lt("day",before(32))).take(200)) await ctx.db.delete(row._id)
+    for(const row of await ctx.db.query("dailyTrials").withIndex("by_day",q=>q.lt("day",before(0))).take(100)) await ctx.db.delete(row._id)
     for(const row of await ctx.db.query("aiGlobal").withIndex("by_day",q=>q.lt("day",before(30))).take(50)) await ctx.db.delete(row._id)
     for(const row of await ctx.db.query("ttsDaily").withIndex("by_day",q=>q.lt("day",before(30))).take(50)) await ctx.db.delete(row._id)
     // The legacy cache mixes educational and personalized text. Purge all in bounded batches.

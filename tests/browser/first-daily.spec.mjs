@@ -1,0 +1,100 @@
+import {test,expect} from '@playwright/test'
+
+async function visit(page, path='/app', response={ok:false,code:'LIMIT'}) {
+  const events=[], calls=[], errors=[]
+  page.on('pageerror',e=>errors.push(e.message))
+  await page.routeWebSocket('wss://example.convex.cloud/**',socket=>socket.onMessage(raw=>{
+    const message=JSON.parse(raw)
+    if(message.type==='Mutation' && message.udfPath==='analytics:track') events.push(message.args[0])
+  }))
+  await page.route('https://**',route=>route.abort())
+  await page.route('https://example.convex.cloud/api/action',route=>{
+    calls.push(route.request().postDataJSON())
+    return route.fulfill({json:{status:'success',value:response},headers:{'Access-Control-Allow-Origin':'*'}})
+  })
+  await page.goto(path)
+  return {events,calls,errors}
+}
+
+test('a first visit leads to a real board after a guided answer with no model request',async({page})=>{
+  await page.setViewportSize({width:384,height:697})
+  const {events,calls,errors}=await visit(page)
+  await expect(page.getByText('What did you work on yesterday?',{exact:true})).toBeVisible()
+  await expect(page.locator('#v-board')).toBeHidden()
+  await expect(page.getByText('Pular e ver o tabuleiro')).toBeInViewport()
+  await page.getByText('Escolher uma frase sem IA').click()
+  await page.getByText('Yesterday I fix a login bug.').click()
+  await expect(page.getByText(/Quase!/)).toBeVisible()
+  await page.getByText('Yesterday I fixed a login bug.').click()
+  await expect(page.getByText('Primeira daily concluída!')).toBeVisible()
+  await page.getByText('Explorar o tabuleiro').click()
+  await expect(page.locator('#v-board')).toBeVisible()
+  await expect(page.locator('#v-board .mission-today')).toBeVisible()
+  await expect(page.locator('#world-board')).toBeInViewport()
+  await expect.poll(()=>events.filter(e=>e.name.startsWith('daily_')).map(e=>e.name)).toEqual(
+    ['daily_view','daily_start','daily_send','daily_example','daily_done','daily_board'])
+  expect(calls).toHaveLength(0)
+  await page.reload()
+  await expect(page.locator('#v-board')).toBeVisible()
+  await expect(page.locator('.fd-page')).toHaveCount(0)
+  expect(errors).toEqual([])
+})
+
+test('the landing CTA opens the first daily, shows personalized feedback and never tracks text',async({page})=>{
+  const {events,calls,errors}=await visit(page,'/?utm_source=reddit',{
+    ok:true,reply:'Thanks for the update!',phrase:'I fixed the login bug.',tip:'Use o passado de fix.'
+  })
+  await page.getByText('Treinar minha primeira daily').click()
+  await expect(page.locator('.fd-page')).toBeVisible()
+  const field=page.getByLabel('Responda em inglês')
+  await expect(field).toHaveAttribute('autocorrect','off')
+  await field.fill('email@example.org')
+  await page.getByText('Responder à IA').click()
+  await expect(page.getByRole('alert')).toContainText('Remova')
+  expect(calls).toHaveLength(0)
+  await field.fill('I fix the login bug.')
+  await page.getByText('Responder à IA').click()
+  await expect(page.getByText('Thanks for the update!')).toBeVisible({timeout:4000})
+  expect(calls).toHaveLength(1)
+  expect(calls[0].path).toBe('ai:firstDaily')
+  expect(calls[0].args[0]).toEqual({answer:'I fix the login bug.'})
+  await expect.poll(()=>events.some(e=>e.name==='daily_ai'&&e.props.endsWith('.reddit'))).toBe(true)
+  expect(JSON.stringify(events)).not.toContain('login bug')
+  await page.getByText('Personalizar meu plano').click()
+  await expect(page.getByText('Qual é seu objetivo?')).toBeVisible()
+  await page.getByRole('button',{name:'Pular',exact:true}).click()
+  await expect(page.locator('#v-board')).toBeVisible()
+  expect(errors).toEqual([])
+})
+
+test('a network limit offers a local answer, including narrow screens and a returning visitor',async({page})=>{
+  await page.addInitScript(()=>localStorage.setItem('devenglish-open','2026-12-20'))
+  await page.setViewportSize({width:320,height:568})
+  const {calls,errors}=await visit(page,'/app?daily=1')
+  const panel=page.locator('.fd-page')
+  await expect(panel).toBeVisible()
+  expect(await panel.evaluate(e=>e.scrollWidth<=e.clientWidth)).toBe(true)
+  await page.getByText('I reviewed a PR.',{exact:true}).click()
+  await page.getByText('Responder à IA').click()
+  await expect(page.getByText(/limite da demonstração/)).toBeVisible({timeout:4000})
+  await page.getByText('Yesterday I fixed a login bug.').click()
+  await expect(page.getByText('Exemplo de resposta do líder')).toBeVisible()
+  await page.getByText('Explorar o tabuleiro').click()
+  await expect(page.locator('#v-board')).toBeVisible()
+  expect(calls).toHaveLength(1)
+  expect(errors).toEqual([])
+})
+
+test('the demo can be dismissed or bypassed for sign-in and deep links',async({page})=>{
+  const {events,calls,errors}=await visit(page)
+  await page.getByText('Pular e ver o tabuleiro').click()
+  await expect.poll(()=>events.some(e=>e.name==='daily_skip')).toBe(true)
+  await expect(page.locator('#v-board')).toBeVisible()
+  await page.goto('/app?daily=1')
+  await page.locator('.fd-head button').click()
+  await expect(page.getByRole('dialog',{name:'Entrar'})).toBeVisible()
+  await page.goto('/app/desafio')
+  await expect(page.locator('.fd-page')).toHaveCount(0)
+  expect(calls).toHaveLength(0)
+  expect(errors).toEqual([])
+})

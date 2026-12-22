@@ -7,6 +7,7 @@ import type { Id } from "./_generated/dataModel"
 import { RANKS, rankName, utcDay } from "./perks"
 import { brasiliaDay as brDay, isWorkoutId, summarizeWorkout, WORKOUT_EVENTS, workoutEventAllowed } from "../shared/workout"
 import { GUEST_LIMIT_SEEN, GUEST_LIMIT_SIGNED_IN, guestMetricEvents, summarizeGuestLimit } from "../shared/guest-metrics"
+import { validDailyEvent, summarizeDaily, type DailyMetric } from "../shared/firstDaily"
 import { missionById } from '../shared/learning'
 
 const configuredGlobal = Number(process.env.AI_GLOBAL_DAILY_LIMIT ?? 450)
@@ -24,7 +25,7 @@ export async function logEvent(ctx: MutationCtx, name: string, userId: Id<"users
 export const track = mutation({
   args: { name: v.string(), anon: v.string(), props: v.optional(v.string()) },
   handler: async (ctx, { name, anon, props }) => {
-    if (!NAMES.has(name) || !ANON_RE.test(anon) || !workoutEventAllowed(name, props)) return
+    if ((!NAMES.has(name) && !validDailyEvent(name, props ?? "")) || !ANON_RE.test(anon) || !workoutEventAllowed(name, props)) return
     if (['mission_started', 'mission_completed'].includes(name) && !missionById(props ?? '')) return
     const userId = await getAuthUserId(ctx)
     if (name === GUEST_LIMIT_SIGNED_IN && !userId) return
@@ -87,10 +88,15 @@ export const dashboard = query({
     const lessons: Record<string, number> = {}
     const funnelDev = { open: new Set<string>(), lesson: new Set<string>() }
     const workoutEvents: Parameters<typeof summarizeWorkout>[0] = []
+    const firstDaily: DailyMetric[] = []
     const guestEvents: Parameters<typeof summarizeGuestLimit>[0] = []
     for (const e of events) {
       if (e.ts < since) continue
       const d = brDay(e.ts)
+      if (e.name.startsWith('daily_')) {
+        firstDaily.push({ name: e.name, anon: e.anon, day: d, props: e.props, ts: e.ts })
+        if (e.name === 'daily_landing') continue
+      }
       if (isWorkoutId(e.props)) workoutEvents.push({ name: e.name, props: e.props, anon: e.anon, day: d })
       if (e.name === "open" && e.anon) (openDays[e.anon] ??= new Set()).add(d)
       const p = per[d]
@@ -202,6 +208,11 @@ export const dashboard = query({
       },
       retention: { d1: c1 ? r1 / c1 : null, d1n: c1, d7: c7 ? r7 / c7 : null, d7n: c7 },
       workout: summarizeWorkout(workoutEvents, days[0], today),
+      firstDaily: {
+        today: summarizeDaily(firstDaily, today, now),
+        month: summarizeDaily(firstDaily, days[0], now),
+        capped: events.length === 6000,
+      },
       guestLimit: summarizeGuestLimit(guestEvents, today),
       days: days.map((d) => ({
         day: d,

@@ -1,9 +1,11 @@
-import { StrictMode, useEffect } from 'react'
+import { StrictMode, useEffect, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
 import { SessionProvider } from './Session'
 import { ConvexReactClient, useConvexAuth } from 'convex/react'
 import App from './App'
 import { CertificatePage } from './features/CertificatePage'
+import { api } from '@convex/_generated/api'
+import { anonId, dailyHref, source } from './features/firstDailyVisit'
 import { Landing } from './features/Landing'
 import { HelpAssistant } from './features/HelpAssistant'
 import { ErrorBoundary } from './ErrorBoundary'
@@ -37,10 +39,16 @@ try {
 const convex = convexUrl ? new ConvexReactClient(convexUrl) : null
 
 function PublicLanding() {
+  const tracked = useRef(false)
+  useEffect(() => {
+    if (!convex || tracked.current) return
+    tracked.current = true
+    void convex.mutation(api.analytics.track, { name: 'daily_landing', anon: anonId(), props: source }).catch(() => undefined)
+  }, [])
   return (
     <div className="gym">
       <Landing
-        onStart={() => location.assign(APP_HOME)}
+        onStart={() => location.assign(dailyHref)}
         onLogin={() => location.assign(APP_HOME + '?entrar=1')}
       />
       <HelpAssistant landing />

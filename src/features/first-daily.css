@@ -1,0 +1,57 @@
+.gym .fd-page {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: radial-gradient(ellipse at 50% 10%, hsl(var(--accent) / .13), transparent 70%), hsl(var(--bg));
+  padding: max(10px,env(safe-area-inset-top)) 14px max(14px,env(safe-area-inset-bottom));
+  overflow-wrap: anywhere;
+}
+.fd-wrap { max-width: 490px; margin: auto; min-height: 100%; display: flex; flex-direction: column; justify-content: center; gap: 10px }
+.fd-head,.fd-kicker { display: flex; align-items: center; justify-content: space-between; gap: 6px }
+.fd-head span,.fd-kicker span,.fd-bubble span,.gym .fd-card .btn { display: flex; align-items: center; gap: 8px }
+.fd-head span { font: 800 21px/1.1 var(--display) }
+.gym .fd-head button,.gym .fd-secondary,.gym .fd-skip { color: hsl(var(--accent)); text-align: center; font-weight: 800; font-size: 15px }
+.gym .fd-head button { padding-inline: 10px }
+.fd-card { background: hsl(var(--surface)); border: 1px solid hsl(var(--line)); border-radius: 24px; padding: clamp(16px, 4.5vw, 28px); box-shadow: var(--panel-shadow) }
+.fd-kicker,.fd-bubble span,.fd-lesson span { font-size: 13px; font-weight: 800; color: hsl(var(--accent)) }
+.fd-progress { display: flex; gap: 5px; margin: 9px 0 18px }
+.fd-progress i { height: 5px; flex: 1; border-radius: 4px; background: hsl(var(--line)) }
+.fd-progress i:first-child,.fd-progress .filled { background: hsl(var(--accent)) }
+.fd-card h1 { font: 800 clamp(26px, 6vw, 32px)/1.1 var(--display); margin: 0; outline: none }
+.fd-copy,.fd-lesson p,.fd-hint { font-size: 15px; line-height: 1.4; margin: 6px 0 0; color: hsl(var(--muted)) }
+.fd-bubble,.fd-lesson { padding: 14px; margin: 16px 0; border-radius: 16px 16px 16px 4px; background: hsl(var(--accent) / .09) }
+.fd-bubble strong,.fd-lesson strong { display: block; font-size: 19px; line-height: 1.3; margin-top: 4px; font-weight: 800 }
+.fd-bubble i { width: 8px; height: 8px; border-radius: 50%; background: hsl(var(--check)) }
+.fd-lesson { background: hsl(var(--check) / .1); border-radius: 16px }
+.fd-lesson span { color: hsl(var(--ink)) }
+.gym[data-theme=dark] .fd-lesson span { color: #91edbd }
+.fd-form label,.fd-quiz p { font-size: 15px; font-weight: 800 }
+.fd-form textarea { width: 100%; display: block; padding: 11px 12px; margin-top: 5px; font: inherit; font-size: 17px; resize: vertical; border: 1px solid hsl(var(--control-line)); color: inherit; background: hsl(var(--bg)); border-radius: 13px }
+.fd-form textarea::placeholder { color: hsl(var(--muted)) }
+.fd-presets { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 }
+.gym .fd-presets button { font-size: 14px; padding: 6px 10px; color: hsl(var(--accent)); border-radius: 12px; background: hsl(var(--accent) / .09); font-weight: 800 }
+.fd-info { margin: 10px 0 14px; font-size: 13px; line-height: 1.4; color: hsl(var(--muted)) }
+.fd-info a { color: hsl(var(--accent)) }
+.gym .fd-card .btn { justify-content: center; width: 100%; margin-top: 10px; min-height: 48px; font-size: 18px }
+.gym .fd-secondary { width: 100%; margin: 10px 0 -6px }
+.gym .fd-skip { color: hsl(var(--muted)) }
+.fd-award { display: grid; place-items: center; width: 62px; height: 62px; border-radius: 50%; background: #ffe49b; color: #844500; font-size: 36px; margin-bottom: 14px; box-shadow: 0 4px 0 #d09123 }
+@media(prefers-reduced-motion:no-preference) {
+  .fd-award { animation: fd-award .42s ease-out }
+  @keyframes fd-award { from { transform: scale(.65) rotate(-18deg) } 70% { transform: scale(1.09) rotate(5deg) } }
+}
+@media(max-height:720px) {
+  .fd-wrap { gap: 4px }
+  .fd-progress { margin: 6px 0 12px }
+  .fd-bubble,.fd-lesson { margin: 12px 0; padding: 11px }
+}
+@media(max-height:660px) {
+  .fd-page .fd-card { padding: 13px }
+  .fd-page .fd-bubble strong { font-size: 17px }
+  .fd-page .fd-progress { margin-bottom: 9px }
+  .fd-page .fd-form textarea { line-height: 1.25; padding-block: 8px }
+  .fd-page .fd-info { margin: 5px 0 8px }
+  .fd-page .fd-secondary { margin-top: 5px }
+}

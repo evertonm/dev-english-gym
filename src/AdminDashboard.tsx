@@ -204,6 +204,40 @@ function Loader({ onClose }: { onClose: () => void }) {
   return <Dashboard data={data} onClose={onClose} />
 }
 
+function FirstDailyStats({ data }: { data: Dash['firstDaily'] }) {
+  const [period, setPeriod] = useState<'today' | 'month'>('today')
+  const summary = data[period]
+  const starts = summary.stages[0].n
+  return (
+    <section className="adm-card wide adm-first">
+      <div className="adm-cardhead">
+        <h2>Primeira daily sem cadastro</h2>
+        <div className="adm-pills">
+          <button aria-pressed={period === 'today'} onClick={() => setPeriod('today')}>Hoje</button>
+          <button aria-pressed={period === 'month'} onClick={() => setPeriod('month')}>Últimos 30 dias</button>
+        </div>
+      </div>
+      <p className="adm-note">Página inicial · {num(summary.landing)} aparelhos</p>
+      <table>
+        <thead><tr><th>Etapa</th><th>Tentativas</th><th>Pararam aqui</th></tr></thead>
+        <tbody>{summary.stages.map(({ k, n, stopped }, index) => (
+          <tr key={k}><th scope="row">{k}</th>
+            <td>{num(n)} {starts > 0 && <small>({pct(n / starts)})</small>}</td>
+            <td>{index === summary.stages.length - 1 ? '—' : num(stopped)}</td>
+          </tr>
+        ))}</tbody>
+      </table>
+      <p className="adm-note">Cada abertura da pergunta conta uma tentativa. “Pararam aqui” estima a última etapa após 15 minutos sem avançar. Pular, entrar e personalizar o plano ficam fora dessa estimativa.</p>
+      <p>Com IA <b>{num(summary.ai)}</b> · Com exemplo <b>{num(summary.example)}</b></p>
+      <p>Pularam <b>{num(summary.skip)}</b> · Clicaram em entrar <b>{num(summary.login)}</b> · Abriram o plano <b>{num(summary.plan)}</b></p>
+      <h2 className="adm-sub">Origem das tentativas</h2>
+      <HBars rows={summary.sources} total={starts} />
+      <p className="adm-note">A origem vem do link ou da página anterior. Direto inclui acessos sem origem identificada. Dados a partir do lançamento da missão.</p>
+      {data.capped && <p className="adm-note">Contagem parcial nos últimos 6 mil eventos.</p>}
+    </section>
+  )
+}
+
 function Dashboard({ data, onClose }: { data: Dash; onClose: () => void }) {
   const [metric, setMetric] = useState('lesson_done')
   const [showTable, setShowTable] = useState(false)
@@ -240,6 +274,7 @@ function Dashboard({ data, onClose }: { data: Dash; onClose: () => void }) {
       </section>
 
       <div className="adm-grid2">
+        {data.firstDaily && <FirstDailyStats data={data.firstDaily} />}
         <AdminBillingReadiness />
         <AdminPaymentSupport />
         <section className="adm-card wide"><h2>Consumo de IA por conta · últimos 30 dias</h2><p className="adm-note">Custos estimados de texto GPT-4.1 mini usando tokens retornados pela API. Não inclui áudio, outros modelos, chamadas sem medição, taxas ou créditos. Até 2.000 registros diários, mais recentes primeiro; tabela das 100 contas com maior custo estimado.</p><p>Estimativa parcial: US$ {(data.aiCostTotal/1e6).toFixed(4)}</p><div className="adm-table"><table><thead><tr><th>Conta</th><th>Mensagens</th><th>Tokens entrada</th><th>Tokens saída</th><th>Chamadas precificadas</th><th>Transcrições</th><th>US$ estimado</th></tr></thead><tbody>{data.aiCosts.map(r=><tr key={r.id}><td>{r.email}</td><td>{r.count}</td><td>{r.input}</td><td>{r.output}</td><td>{r.measured}</td><td>{r.stt}</td><td>{(r.cost/1e6).toFixed(4)}</td></tr>)}</tbody></table></div></section>
